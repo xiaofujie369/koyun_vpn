@@ -6,7 +6,8 @@
 <div class="card">
   <table>
     <tr><th style="width:120px">平台 / 系统</th><td>{{ $device->platform }} · {{ $device->os_version }}</td></tr>
-    <tr><th>App / 内核</th><td>v{{ $device->app_version }} · sing-box {{ $device->core_version }}</td></tr>
+    <tr><th>产品</th><td>{{ \App\Models\Device::PRODUCTS[$device->product] ?? $device->product }}@if($device->product==='launcher') · <a href="{{ route('admin.launcher.events', ['device'=>$device->id]) }}">只看启动器事件</a>@endif</td></tr>
+    <tr><th>App / 内核</th><td>v{{ $device->app_version }} · {{ $device->product==='launcher' ? ($device->core_version ?: '—') : 'sing-box '.$device->core_version }}</td></tr>
     <tr><th>语言</th><td>{{ $device->locale }}</td></tr>
     <tr><th>IP</th><td class="mono">首次 {{ $device->first_ip }} · 最近 {{ $device->last_ip }}</td></tr>
     <tr><th>时间</th><td>首次 {{ $device->first_seen_at }} · 最近 {{ $device->last_seen_at }}</td></tr>

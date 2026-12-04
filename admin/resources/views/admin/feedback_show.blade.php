@@ -12,7 +12,7 @@
       <tr><th style="width:90px">账号邮箱</th><td>{{ $f->email ?: '—' }}</td></tr>
       <tr><th>联系方式</th><td>{{ $f->contact ?: '—' }}</td></tr>
       <tr><th>IP</th><td class="mono">{{ $f->ip }}</td></tr>
-      <tr><th>设备</th><td>{{ $f->device['platform'] ?? '' }} · v{{ $f->device['app_version'] ?? '' }} · {{ $f->device['os_version'] ?? '' }}</td></tr>
+      <tr><th>设备</th><td>{{ \App\Models\Device::PRODUCTS[$f->product] ?? $f->product }} · {{ $f->device['platform'] ?? '' }} · v{{ $f->device['app_version'] ?? '' }} · {{ $f->device['os_version'] ?? '' }}</td></tr>
     </table>
   </div>
   <div class="card">
@@ -25,7 +25,19 @@
     </form>
   </div>
 </div>
-@if($f->extra)
+@if($f->product === 'launcher' && $f->extra)
+@php($x = $f->extra)
+<div class="card" style="margin-top:14px"><h2>当时的状态</h2>
+  <table>
+    <tr><th style="width:110px">阶段</th><td>{{ ['idle'=>'空闲','running'=>'会话运行中'][$x['phase'] ?? ''] ?? ($x['phase'] ?? '—') }}</td></tr>
+    <tr><th>程序</th><td>{{ \App\Models\ClientEvent::PROFILES[$x['profile'] ?? ''] ?? ($x['profile'] ?? '—') }}</td></tr>
+    <tr><th>检测结果</th><td class="mono" style="word-break:break-all">@if(is_array($x['report'] ?? null))@include('admin._check', ['d' => $x['report']])
+      <details><summary class="muted">全部检测项</summary><table>@foreach(is_array($x['report']['items'] ?? null) ? $x['report']['items'] : [] as $it)@if(is_array($it))
+        <tr><td style="width:90px">{{ \App\Models\ClientEvent::CHECK_ITEMS[$it['id'] ?? ''] ?? ($it['id'] ?? '') }}</td><td><span class="tag {{ ['ok'=>'t-ok','warn'=>'t-warn','fail'=>'t-bad'][$it['status'] ?? ''] ?? '' }}">{{ $it['status'] ?? '' }}</span></td><td>{{ $it['detail'] ?? '' }}</td></tr>
+      @endif @endforeach</table></details>@else 没有检测结果 @endif</td></tr>
+  </table>
+</div>
+@elseif($f->extra)
 <div class="card" style="margin-top:14px"><h2>当时的状态</h2>
   @php($x = $f->extra)
   <table>

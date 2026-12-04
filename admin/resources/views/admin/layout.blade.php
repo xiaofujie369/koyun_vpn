@@ -21,6 +21,7 @@
       <a href="{{ route('admin.devices') }}" class="{{ str_starts_with($r,'admin.devices')?'on':'' }}">设备</a>
       <a href="{{ route('admin.events') }}" class="{{ $r==='admin.events' && request('type')!=='crash' ?'on':'' }}">事件日志</a>
       <a href="{{ route('admin.events', ['type'=>'crash']) }}" class="{{ $r==='admin.events' && request('type')==='crash' ?'on':'' }}">崩溃记录</a>
+      <a href="{{ route('admin.launcher') }}" class="{{ str_starts_with($r,'admin.launcher')?'on':'' }}">AI 启动器</a>
       <a href="{{ route('admin.settings') }}" class="{{ $r==='admin.settings'?'on':'' }}">设置</a>
     </nav>
     <div class="bottom">

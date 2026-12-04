@@ -11,6 +11,8 @@ class DeviceController extends Controller
     public function index(Request $request)
     {
         $q = Device::query();
+        $product = $request->query('product', 'vpn');
+        if ($product !== 'all') $q->where('product', $product);
         if ($s = trim((string) $request->query('q'))) {
             $q->where(fn ($w) => $w->where('id', 'like', "$s%")->orWhere('last_ip', $s));
         }

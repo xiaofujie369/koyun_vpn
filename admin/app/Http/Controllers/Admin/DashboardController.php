@@ -26,9 +26,9 @@ class DashboardController extends Controller
         $d7 = now()->subDays(7);
         $d30 = now()->subDays(30);
 
-        // 测试机（CI 等）不计入
+        // 测试机（CI 等）不计入；只统计 KoyunVPN App（AI 启动器有单独的页面）
         $tests = DB::table('devices')->where('is_test', true)->pluck('id');
-        $ev = fn () => DB::table('client_events')->whereNotIn('device_id', $tests);
+        $ev = fn () => DB::table('client_events')->where('product', 'vpn')->whereNotIn('device_id', $tests);
         $active = fn ($since) => $ev()->where('created_at', '>=', $since)->distinct()->count('device_id');
         $byType = $ev()->where('created_at', '>=', $today)
             ->selectRaw('type, COUNT(*) c')->groupBy('type')->pluck('c', 'type');
@@ -39,7 +39,7 @@ class DashboardController extends Controller
         $start = now()->subDays(13)->startOfDay();
         $dau = $ev()->where('created_at', '>=', $start)
             ->selectRaw('DATE(created_at) d, COUNT(DISTINCT device_id) c')->groupBy('d')->pluck('c', 'd');
-        $newDev = DB::table('devices')->where('is_test', false)->where('first_seen_at', '>=', $start)
+        $newDev = DB::table('devices')->where('product', 'vpn')->where('is_test', false)->where('first_seen_at', '>=', $start)
             ->selectRaw('DATE(first_seen_at) d, COUNT(*) c')->groupBy('d')->pluck('c', 'd');
         $days = [];
         for ($i = 0; $i < 14; $i++) {
@@ -48,9 +48,9 @@ class DashboardController extends Controller
         }
 
         // 近 30 天活跃设备的平台 / 版本分布
-        $platforms = Device::real()->where('last_seen_at', '>=', $d30)->selectRaw('platform k, COUNT(*) c')
+        $platforms = Device::vpn()->real()->where('last_seen_at', '>=', $d30)->selectRaw('platform k, COUNT(*) c')
             ->groupBy('platform')->orderByDesc('c')->pluck('c', 'k');
-        $versions = Device::real()->where('last_seen_at', '>=', $d30)->selectRaw('app_version k, COUNT(*) c')
+        $versions = Device::vpn()->real()->where('last_seen_at', '>=', $d30)->selectRaw('app_version k, COUNT(*) c')
             ->groupBy('app_version')->orderByDesc('c')->limit(8)->pluck('c', 'k');
 
         // 近 7 天各节点连接情况（失败多的排前面）
@@ -83,7 +83,7 @@ class DashboardController extends Controller
             ->orderByDesc('bad_dev')->orderByDesc('bad')->limit(15)->get();
 
         // 版本升级进度（近 7 天活跃）
-        $adoption = Device::real()->where('last_seen_at', '>=', $d7)->selectRaw('platform, app_version, COUNT(*) c')
+        $adoption = Device::vpn()->real()->where('last_seen_at', '>=', $d7)->selectRaw('platform, app_version, COUNT(*) c')
             ->groupBy('platform', 'app_version')->get()->groupBy('platform')
             ->map(fn ($rows) => $rows->sortByDesc('app_version', SORT_NATURAL)->pluck('c', 'app_version'));
 
@@ -92,8 +92,8 @@ class DashboardController extends Controller
         return [
             'active_today' => $active($today),
             'active_7d' => $active($d7),
-            'devices_total' => Device::real()->count(),
-            'new_today' => Device::real()->where('first_seen_at', '>=', $today)->count(),
+            'devices_total' => Device::vpn()->real()->count(),
+            'new_today' => Device::vpn()->real()->where('first_seen_at', '>=', $today)->count(),
             'conn_ok' => $ok,
             'conn_fail' => $fail,
             'conn_rate' => $ok + $fail > 0 ? round($ok * 100 / ($ok + $fail), 1) : null,

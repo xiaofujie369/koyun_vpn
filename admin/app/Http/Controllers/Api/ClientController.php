@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ClientController extends Controller
 {
-    /** 校验并更新设备信息，返回设备编号 */
+    /** 校验并更新设备信息，返回设备编号（device.product：launcher = AI 启动器，不带 = KoyunVPN） */
     private function touchDevice(Request $request): ?string
     {
         $d = $request->input('device');
@@ -33,6 +33,7 @@ class ClientController extends Controller
             'app_version' => mb_substr((string) ($d['app_version'] ?? ''), 0, 32),
             'core_version' => mb_substr((string) ($d['core_version'] ?? ''), 0, 32),
             'locale' => mb_substr((string) ($d['locale'] ?? ''), 0, 32),
+            'product' => Device::productOf($d),
             'last_ip' => $ip,
             'last_seen_at' => $now,
         ];
@@ -56,6 +57,7 @@ class ClientController extends Controller
         if (! is_array($events)) {
             return response()->json(['message' => 'invalid events'], 422);
         }
+        $product = Device::productOf($request->input('device'));
         $rows = [];
         $parsed = [];
         $now = now();
@@ -71,6 +73,7 @@ class ClientController extends Controller
             if ($json === false || strlen($json) > 16000) $json = '{}';
             $rows[] = [
                 'device_id' => $id,
+                'product' => $product,
                 'type' => $type,
                 'ts' => is_numeric($e['ts'] ?? null) ? (int) $e['ts'] : null,
                 'data' => $json,
@@ -82,7 +85,7 @@ class ClientController extends Controller
             DB::table('client_events')->insert($rows);
             Device::whereKey($id)->increment('events_count', count($rows));
         }
-        if ($parsed && ($dev = Device::find($id)) && ($u = ConnState::apply($dev, $parsed, $now))) {
+        if ($product === 'vpn' && $parsed && ($dev = Device::find($id)) && ($u = ConnState::apply($dev, $parsed, $now))) {
             $dev->update($u);
         }
         // 每天第一次收到上报时，顺便清理过期事件（在返回响应之后执行，不影响 App；不需要系统定时任务）
@@ -112,6 +115,7 @@ class ClientController extends Controller
             'logs' => ($l = $request->input('logs')) ? mb_substr((string) $l, 0, 200000) : null,
             'extra' => is_array($extra) ? $extra : null,
             'device' => $request->input('device'),
+            'product' => Device::productOf($request->input('device')),
             'ip' => $request->ip(),
             'status' => 'new',
         ]);

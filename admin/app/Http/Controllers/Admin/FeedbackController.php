@@ -13,12 +13,13 @@ class FeedbackController extends Controller
         $q = Feedback::query();
         $status = $request->query('status', 'new');
         if ($status !== 'all') $q->where('status', $status);
+        if ($product = $request->query('product')) $q->where('product', $product);
         if ($s = trim((string) $request->query('q'))) {
             $q->where(fn ($w) => $w->where('content', 'like', "%$s%")->orWhere('email', 'like', "%$s%")
                 ->orWhere('contact', 'like', "%$s%")->orWhere('device_id', 'like', "$s%"));
         }
         $items = $q->orderByDesc('id')->paginate(30)->withQueryString();
-        $counts = Feedback::selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+        $counts = Feedback::when($product, fn ($w) => $w->where('product', $product))->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
         return view('admin.feedback', compact('items', 'status', 'counts'));
     }
 

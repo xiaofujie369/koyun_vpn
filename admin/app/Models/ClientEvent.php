@@ -25,6 +25,29 @@ class ClientEvent extends Model
         'net_reset' => '网络切换',
     ];
 
+    /** AI 启动器的事件类型 */
+    public const LAUNCHER_TYPES = [
+        'launcher_start' => '启动器打开',
+        'check_done' => '环境检测',
+        'session_start' => '会话开始',
+        'session_end' => '会话结束',
+        'launcher_error' => '启动器错误',
+    ];
+
+    /** AI 启动器的程序（profile） */
+    public const PROFILES = ['claude-code' => 'Claude Code', 'codex' => 'Codex', 'browser' => 'AI 浏览器', 'custom' => '自定义'];
+
+    /** AI 启动器的检测项（items.id） */
+    public const CHECK_ITEMS = [
+        'exit' => '出口 IP', 'risk' => 'IP 质量', 'region' => '地区', 'target' => '目标 API', 'ipv6' => 'IPv6',
+        'node' => '节点', 'exe' => '程序路径', 'firewall' => '防火墙', 'project' => '项目目录', 'tz' => '时区',
+    ];
+
+    public static function typeName(string $t): string
+    {
+        return self::TYPES[$t] ?? self::LAUNCHER_TYPES[$t] ?? $t;
+    }
+
     /** 连接失败原因（1.1.7 起 App 上报 kind） */
     public const FAIL_KINDS = [
         'nodeUnreachable' => '节点连不通（可能被封）',

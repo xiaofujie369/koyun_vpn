@@ -2,7 +2,7 @@
 @section('title', '仪表盘')
 @section('content')
 <h1>仪表盘</h1>
-<p class="desc">数据每 2 分钟更新一次（本次 {{ $generated_at }}）。活跃 = 当天有任何上报的设备。@if($tests)已排除 {{ $tests }} 台测试机。@endif</p>
+<p class="desc">KoyunVPN App 的数据（AI 启动器见<a href="{{ route('admin.launcher') }}">单独页面</a>），每 2 分钟更新一次（本次 {{ $generated_at }}）。活跃 = 当天有任何上报的设备。@if($tests)已排除 {{ $tests }} 台测试机。@endif</p>
 
 <div class="grid g4">
   <div class="card stat"><div class="k">正在连接</div><div class="v"><a href="{{ route('admin.online') }}">{{ $online }}</a></div><div class="s">点击查看实时在线</div></div>

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\FeedbackController;
+use App\Http\Controllers\Admin\LauncherController;
 use App\Http\Controllers\Admin\OnlineController;
 use App\Http\Controllers\Admin\SettingController;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +26,8 @@ Route::prefix(config('koyun.admin_path'))->name('admin.')->group(function () {
         Route::post('devices/{device}/test', [DeviceController::class, 'toggleTest'])->name('devices.test');
         Route::get('devices/{device}', [DeviceController::class, 'show'])->name('devices.show');
         Route::get('events', [EventController::class, 'index'])->name('events');
+        Route::get('launcher', [LauncherController::class, 'index'])->name('launcher');
+        Route::get('launcher/events', [LauncherController::class, 'events'])->name('launcher.events');
         Route::get('feedback', [FeedbackController::class, 'index'])->name('feedback');
         Route::get('feedback/{feedback}', [FeedbackController::class, 'show'])->name('feedback.show');
         Route::post('feedback/{feedback}', [FeedbackController::class, 'update'])->name('feedback.update');

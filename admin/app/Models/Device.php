@@ -15,6 +15,20 @@ class Device extends Model
         'conn_changed_at' => 'datetime', 'heartbeat_at' => 'datetime', 'conn_tun' => 'boolean', 'is_test' => 'boolean',
     ];
 
+    /** 产品：vpn = KoyunVPN App，launcher = Koyun AI 启动器（device.product，不带视为 vpn） */
+    public const PRODUCTS = ['vpn' => 'KoyunVPN', 'launcher' => 'AI 启动器'];
+
+    public static function productOf($d): string
+    {
+        $p = is_array($d) ? ($d['product'] ?? null) : null;
+        return is_string($p) && isset(self::PRODUCTS[$p]) ? $p : 'vpn';
+    }
+
+    public function scopeVpn($q)
+    {
+        return $q->where('product', 'vpn');
+    }
+
     /** 统计时排除测试机（CI 等） */
     public function scopeReal($q)
     {
