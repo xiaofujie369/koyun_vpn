@@ -57,3 +57,15 @@ abstract class CoreBackend {
   /// 启动时清理上次异常退出遗留（残留进程 / 系统代理）
   Future<void> cleanupStale() async {}
 }
+
+/// 从内核日志里找出真正的退出 / 启动失败原因。
+/// 单个网站打不开的记录（形如 “ERROR [933023204 1ms] connection: …”）和内核退出无关，不能当成原因
+String pickCoreError(List<String> logs, {String fallback = 'core exited'}) {
+  final perConnection = RegExp(r'ERROR\]?\s*\[\d+ [\d.]+(ms|s|m[\d.]*s?|h[^\]]*)\]');
+  final fatal = logs.lastWhere((l) => l.contains('FATAL'), orElse: () => '');
+  final line = fatal.isNotEmpty
+      ? fatal
+      : logs.lastWhere((l) => l.contains('ERROR') && !perConnection.hasMatch(l),
+          orElse: () => logs.lastWhere((l) => l.startsWith('core exited'), orElse: () => fallback));
+  return line.replaceFirst(RegExp(r'^.*?(FATAL|ERROR)\]?\s*'), '');
+}

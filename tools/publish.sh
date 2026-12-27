@@ -11,6 +11,8 @@ if ! gh release view "$TAG" -R $REPO >/dev/null 2>&1; then
 fi
 N=$(gh release view "$TAG" -R $REPO --json assets -q '[.assets[].name | select(endswith("-setup.exe"))] | length')
 if [ "$N" = "0" ]; then echo "❌ $TAG 里还没有安装包，请稍后再试"; exit 1; fi
+echo "正在给安装包签名（要先下载安装包，约一两分钟）…"
+python3 "$(dirname "$0")/sign_update.py" "$V" || { echo "❌ 签名没有成功，没有发布。请把上面的提示告诉 Claude"; exit 1; }
 gh release edit "$TAG" -R $REPO --draft=false --prerelease=false --latest >/dev/null
 L=$(gh api repos/$REPO/releases/latest -q .tag_name)
 if [ "$L" = "$TAG" ]; then

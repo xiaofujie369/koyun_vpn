@@ -44,10 +44,13 @@ class SysProxy {
   static Future<bool> isOurs(int port) async {
     if (port <= 0) return false;
     if (Platform.isWindows) {
-      final r = await Process.run('reg', ['query', _winKey, '/v', 'ProxyServer']);
-      final e = await Process.run('reg', ['query', _winKey, '/v', 'ProxyEnable']);
-      return r.stdout.toString().contains('127.0.0.1:$port') &&
-          e.stdout.toString().contains('0x1');
+      try {
+        final r = await Process.run('reg', ['query', _winKey, '/v', 'ProxyServer']);
+        final e = await Process.run('reg', ['query', _winKey, '/v', 'ProxyEnable']);
+        return r.stdout.toString().contains('127.0.0.1:$port') && e.stdout.toString().contains('0x1');
+      } on ProcessException {
+        return false; // 个别安全软件禁止运行 reg（“拒绝访问”），曾导致 App 启动时崩溃
+      }
     }
     if (Platform.isMacOS) {
       for (final s in await _macServices()) {
@@ -60,7 +63,11 @@ class SysProxy {
   }
 
   static Future<void> _reg(List<String> args) async {
-    await Process.run('reg', args, runInShell: false);
+    try {
+      await Process.run('reg', args, runInShell: false);
+    } on ProcessException {
+      // 被安全软件拦截，见 isOurs
+    }
   }
 
   /// 通知 WinINet 设置已变化，浏览器立刻生效

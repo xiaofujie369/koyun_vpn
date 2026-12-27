@@ -104,7 +104,8 @@ class CoreService extends ChangeNotifier {
         _probe = DelayProbe.fromJson(j, log: backend.addLog);
         _loaded = _snapshot(session.nodes);
         status = CoreStatus.running;
-        connectedAt = DateTime.now();
+        final since = (j['since'] as num?)?.toInt();
+        connectedAt = since == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(since);
         _afterStart();
       } catch (_) {}
     }
@@ -232,7 +233,89 @@ class CoreService extends ChangeNotifier {
     return List.generate(n, (_) => r.nextInt(16).toRadixString(16)).join();
   }
 
-  Future<void> connect() async {
+  /// 当前节点连不通时，一键换到能用的节点（优先同地区、倍率不更高的）。
+  /// 不会自动触发：很多客户的账号绑定了固定出口 IP，擅自换地区可能导致封号。
+  /// 返回换到的节点；没有可用节点时返回 null
+  Future<ProxyNode?> rescue() async {
+    if (rescuing || busy) return null;
+    rescuing = true;
+    notifyListeners();
+    final from = currentNode?.tag ?? selected;
+    try {
+      final api = _api;
+      if (running && api != null) {
+        final next = _pickRescue(await _raceNodes(api, _rescueTags(from), grace: _rescueGrace), from);
+        if (next == null) return null;
+        await selectNode(next);
+      } else {
+        await connect(rescueFrom: from);
+        if (!running || selected == from) return null;
+      }
+      Reporter.instance.event('node_rescue', {'from': from, 'node': selected});
+      return currentNode;
+    } finally {
+      rescuing = false;
+      notifyListeners();
+    }
+  }
+
+  bool rescuing = false;
+  static const _rescueGrace = Duration(milliseconds: 1500);
+
+  List<String> _rescueTags(String from) => [
+        for (final n in session.nodes)
+          if (n.tag != from && _loaded.containsKey(n.tag)) n.tag
+      ];
+
+  String? _pickRescue(Map<String, int> ok, String from) => pickRescue(session.nodes, ok, from);
+
+  /// 从测通的节点里选：同地区且倍率不更高 > 同地区 > 倍率不更高 > 其它；同一档选延迟最低的
+  static String? pickRescue(List<ProxyNode> nodes, Map<String, int> ok, String from) {
+    if (ok.isEmpty) return null;
+    final by = {for (final n in nodes) n.tag: n};
+    double rate(ProxyNode? n) => double.tryParse((n?.multiplier ?? '1x').replaceAll('x', '')) ?? 1;
+    final old = by[from];
+    int tier(String tag) {
+      final sameRegion = old?.countryCode != null && by[tag]?.countryCode == old!.countryCode;
+      final cheap = old == null || rate(by[tag]) <= rate(old);
+      return sameRegion ? (cheap ? 0 : 1) : (cheap ? 2 : 3);
+    }
+
+    final tags = ok.keys.toList()
+      ..sort((a, b) {
+        final t = tier(a).compareTo(tier(b));
+        return t != 0 ? t : ok[a]!.compareTo(ok[b]!);
+      });
+    return tags.first;
+  }
+
+  /// 同时测一批节点，第一个通了之后再等 [grace]，不等其余不通的节点超时。返回 节点 -> 毫秒
+  Future<Map<String, int>> _raceNodes(ClashApi api, List<String> tags,
+      {Duration grace = const Duration(milliseconds: 700)}) async {
+    final ok = <String, int>{};
+    final done = Completer<void>();
+    void finish() => done.isCompleted ? null : done.complete();
+    Timer? timer;
+    final queue = Queue<String>.of(tags);
+    Future<void> worker() async {
+      while (queue.isNotEmpty && !done.isCompleted) {
+        final tag = queue.removeFirst();
+        final ms = await api.delay(tag, AppConfig.delayTestUrl, timeoutMs: 5000);
+        if (done.isCompleted) return;
+        if (ms > 0) {
+          ok[tag] = ms;
+          timer ??= Timer(grace, finish);
+        }
+      }
+    }
+
+    unawaited(Future.wait(List.generate(16, (_) => worker())).then((_) => finish()));
+    await done.future;
+    timer?.cancel();
+    return ok;
+  }
+
+  Future<void> connect({String? rescueFrom}) async {
     if (session.nodes.isEmpty) {
       lastError = 'no nodes';
       errorKind = null;
@@ -257,12 +340,12 @@ class CoreService extends ChangeNotifier {
       String? tunName;
       for (var attempt = 0;; attempt++) {
         try {
-          await _startCore(tun: tun, tunName: tunName);
+          await _startCore(tun: tun, tunName: tunName, tunSeed: attempt);
           break;
         } on CoreStartException catch (e) {
-          // Windows：上次异常退出残留了同名 TUN 网卡，换个网卡名重试一次
+          // Windows：上次异常退出残留了 TUN 网卡（占着名字或地址），换个网卡名和地址重试一次
           if (attempt == 0 && tun && Platform.isWindows && _isTunAdapterError(e.message)) {
-            backend.addLog('[连接] TUN 网卡创建失败，换网卡名重试：${e.message}');
+            backend.addLog('[连接] TUN 网卡创建失败，换网卡名和地址重试：${e.message}');
             tunName = 'Koyun-${_randomHex(4)}';
             continue;
           }
@@ -270,6 +353,13 @@ class CoreService extends ChangeNotifier {
         }
       }
       final api = _api!;
+      if (rescueFrom != null) {
+        final next = _pickRescue(await _raceNodes(api, _rescueTags(rescueFrom), grace: _rescueGrace), rescueFrom);
+        if (next != null) {
+          selected = next;
+          await storage.setSelectedNode(next);
+        }
+      }
       // 内核缓存里记着上次在连接中选过的节点（可能正是被封锁的那个），启动后会优先用它而不是配置里的默认值。
       // 必须先把 App 当前的选择同步过去再检测，否则检测的一直是缓存里的旧节点 → 选什么都“连接失败”
       try {
@@ -287,6 +377,7 @@ class CoreService extends ChangeNotifier {
       unawaited(Bootstrap.instance.refresh());
       status = CoreStatus.running;
       if (!wasRunning) connectedAt = DateTime.now();
+      await _saveApiInfo();
       Reporter.instance.event('connect_ok', {
         ..._connInfo(),
         'ms': DateTime.now().difference(t0).inMilliseconds,
@@ -343,7 +434,17 @@ class CoreService extends ChangeNotifier {
       m.contains('configure tun interface') || m.contains('create adapter') || m.contains('open existing adapter');
 
   /// 生成配置、启动内核、等 Clash API 就绪（最多 15 秒）
-  Future<void> _startCore({required bool tun, String? tunName}) async {
+  Map<String, dynamic> _apiInfo = const {};
+
+  /// 安卓：App 被系统杀掉但 VPN 还在时，下次打开靠这个文件接回正在运行的内核
+  Future<void> _saveApiInfo() async {
+    try {
+      await File('$_workDir/api.json').writeAsString(jsonEncode(
+          {..._apiInfo, if (connectedAt != null) 'since': connectedAt!.millisecondsSinceEpoch}));
+    } catch (_) {}
+  }
+
+  Future<void> _startCore({required bool tun, String? tunName, int tunSeed = 0}) async {
     final clashPort = await _freePort(isMobile ? 29090 : 19090);
     final secret = _randomHex(32);
     final mixedPort = isMobile ? 0 : await _freePort(AppConfig.defaultMixedPort);
@@ -362,6 +463,8 @@ class CoreService extends ChangeNotifier {
       tunName: tunName ?? (Platform.isWindows ? 'Koyun' : null),
       includePackages: _perApp('only'),
       excludePackages: _perApp('bypass'),
+      fakeIp: storage.fakeIp,
+      tunSeed: tunSeed,
       mixedPort: isMobile ? null : mixedPort,
       routeMode: storage.routeMode,
       ipv6: storage.ipv6,
@@ -380,8 +483,8 @@ class CoreService extends ChangeNotifier {
     _loaded = _snapshot(nodes);
     _pendingApply = false;
     _mixedPortPending = mixedPort;
-    await File('$_workDir/api.json')
-        .writeAsString(jsonEncode({'port': clashPort, 'secret': secret, ..._probe!.toJson()}));
+    _apiInfo = {'port': clashPort, 'secret': secret, ..._probe!.toJson()};
+    await _saveApiInfo();
     for (var i = 0; i < 60; i++) {
       if (_diedWhileStarting) throw CoreStartException(_lastCoreError());
       if (await api.ping()) return;
@@ -396,30 +499,30 @@ class CoreService extends ChangeNotifier {
     throw CoreStartException(err);
   }
 
-  String _lastCoreError() {
-    final logs = backend.recentLogs;
-    final err = logs.lastWhere((l) => l.contains('FATAL') || l.contains('ERROR'),
-        orElse: () => logs.isEmpty ? 'core not responding' : logs.last);
-    return err.replaceFirst(RegExp(r'^.*?(FATAL|ERROR)\]?\s*'), '');
-  }
+  String _lastCoreError() => pickCoreError(backend.recentLogs, fallback: 'core not responding');
 
   /// 通过当前选择（单个节点或自动选择）真实访问测试地址；两个地址都不通才算失败
+  ///
+  /// 自动选择第一次连接（[initial]）：所有节点同时测，第一个通的出现后很快就用，不等被封节点超时
+  /// （以前要等全部测完，被封节点多时要十几秒）。内核的自动选择在自己测完之前，会用已测出的最快节点。
   Future<bool> _verifyNode(ClashApi api, {bool initial = true}) async {
+    final auto = selected == 'auto';
+    if (auto && initial) {
+      final ok = await _raceNodes(api, _loaded.keys.toList());
+      if (ok.isEmpty) {
+        backend.addLog('[连接检测] 自动选择：所有节点都不通');
+        return false;
+      }
+      autoNow = ok.entries.reduce((a, b) => a.value <= b.value ? a : b).key;
+    }
     for (final host in const [AppConfig.delayProbeHost, AppConfig.delayProbeFallbackHost]) {
       final url = 'http://$host/generate_204';
-      if (selected == 'auto' && initial) {
-        // 自动选择：先让它把所有节点测一遍，避开被墙的节点
-        final ok = await api.groupDelay('auto', url);
-        if (ok.isEmpty) {
-          backend.addLog('[连接检测] 自动选择：$host 所有节点都不通');
-          continue;
-        }
-      }
-      final ms = await api.delay('proxy', url, timeoutMs: 6000);
-      if (ms > 0) return true;
+      if (await api.delay('proxy', url, timeoutMs: 6000) > 0) return true;
       backend.addLog('[连接检测] ${currentNode?.tag ?? selected}：$host 不通');
+      // 自动选择还停在不通的节点上：让内核重新测一遍并换掉
+      if (auto) await api.groupDelay('auto', url, timeoutMs: 5000);
     }
-    return false;
+    return auto && await api.delay('proxy', AppConfig.delayTestUrl, timeoutMs: 6000) > 0;
   }
 
   /// 心跳（后台“实时在线”用）：连接期间每 5 分钟报一次当前节点和网速。
@@ -480,7 +583,7 @@ class CoreService extends ChangeNotifier {
     _healthFails = 0;
     _healthTimer = Timer.periodic(const Duration(seconds: 60), (_) async {
       if (status != CoreStatus.running || _api != api) return;
-      final ok = await _verifyNode(api, initial: selected == 'auto');
+      final ok = await _verifyNode(api, initial: false);
       if (status != CoreStatus.running || _api != api) return;
       _healthFails = ok ? 0 : _healthFails + 1;
       final bad = _healthFails >= 2;
@@ -508,7 +611,8 @@ class CoreService extends ChangeNotifier {
         final t = await api.totals();
         upTotal = t.$1;
         downTotal = t.$2;
-        autoNow = await api.now('auto');
+        final now = await api.now('auto');
+        if (now != null && now.isNotEmpty) autoNow = now; // 内核还没选出来时是空的
         notifyListeners();
       } catch (_) {}
     });
@@ -570,6 +674,7 @@ class CoreService extends ChangeNotifier {
       'protocol': n?.type,
       'tun': isMobile || storage.tunMode,
       'route': storage.routeMode.name,
+      if (isMobile || storage.tunMode) 'fakeip': storage.fakeIp,
     };
   }
 
@@ -644,6 +749,13 @@ class CoreService extends ChangeNotifier {
     await storage.setTunMode(v);
     notifyListeners();
     if (running) await connect();
+  }
+
+  /// 增强模式（Fake-IP）：TUN 连接中改动要重新连接才生效
+  Future<void> setFakeIp(bool v) async {
+    await storage.setFakeIp(v);
+    notifyListeners();
+    if (running && (isMobile || storage.tunMode)) await connect();
   }
 
   /// 测速（算法见 DelayProbe）。

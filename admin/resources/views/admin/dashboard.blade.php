@@ -36,6 +36,20 @@
 </div>
 
 <div class="card" style="margin-top:14px">
+  <h2>各版本使用体验（近 7 天）<span class="muted" style="font-size:12px;font-weight:400"> · 用来对比新版有没有变好。“被系统杀掉”= 安卓后台被关导致断线，按设备现在的版本归类</span></h2>
+  <table>
+    <tr><th>平台 / 版本</th><th class="right">设备</th><th class="right">连接成功率</th><th class="right">自动选择耗时</th><th class="right">指定节点耗时</th><th class="right">被系统杀掉</th><th class="right">内核退出</th><th class="right">一键换节点</th></tr>
+    @forelse($experience as $x)
+      @php($t = $x->ok + $x->fail)
+      <tr><td>{{ $x->platform }} · v{{ $x->version ?: '?' }}</td><td class="right">{{ $x->devices }}</td>
+        <td class="right">{{ $t ? round($x->ok*100/$t).'%' : '—' }}</td>
+        <td class="right">{{ $x->ms_auto ? round($x->ms_auto/1000,1).' 秒' : '—' }}</td><td class="right">{{ $x->ms_node ? round($x->ms_node/1000,1).' 秒' : '—' }}</td>
+        <td class="right">{{ $x->killed ?: '—' }}</td><td class="right">{{ $x->exits ?: '—' }}</td><td class="right">{{ $x->rescue ?: '—' }}</td></tr>
+    @empty <tr><td colspan="8" class="muted">暂无数据</td></tr> @endforelse
+  </table>
+</div>
+
+<div class="card" style="margin-top:14px">
   <h2>近 14 天活跃 / 新增设备</h2>
   <canvas id="dau" height="70"></canvas>
 </div>

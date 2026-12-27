@@ -1,15 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/xboard_api.dart';
+import '../../l10n/gen/app_localizations.dart';
 import '../../services/session.dart';
 import '../../services/storage.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets/window_caption.dart';
-import 'forgot_page.dart';
 import 'import_page.dart';
-import 'register_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, this.message, this.keepConnection = false});
@@ -25,10 +27,16 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _email = TextEditingController();
-  final _pwd = TextEditingController();
-  bool _hide = true;
+  final _code = TextEditingController();
+  final _invite = TextEditingController();
+  final _codeFocus = FocusNode();
   bool _loading = false;
+  bool _sending = false;
+  bool _sent = false;
+  bool _showInvite = false;
+  int _countdown = 0;
   int _failCount = 0;
+  Timer? _timer;
 
   @override
   void initState() {
@@ -40,37 +48,83 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _email.dispose();
+    _code.dispose();
+    _invite.dispose();
+    _codeFocus.dispose();
+    super.dispose();
+  }
+
+  bool get _emailOk => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim());
+
+  Future<void> _sendCode() async {
+    final t = context.t;
+    if (!_emailOk) return toast(context, t.invalidEmail);
+    setState(() => _sending = true);
+    try {
+      await context.read<Session>().api.sendEmailCode(_email.text.trim());
+      if (!mounted) return;
+      _timer?.cancel();
+      _timer = Timer.periodic(const Duration(seconds: 1), (tm) {
+        if (!mounted) return tm.cancel();
+        setState(() => _countdown--);
+        if (_countdown <= 0) tm.cancel();
+      });
+      setState(() {
+        _sent = true;
+        _countdown = 60;
+      });
+      _codeFocus.requestFocus();
+    } on ApiError catch (e) {
+      if (mounted) await _onError(e, t);
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _login() async {
     final t = context.t;
-    final email = _email.text.trim();
-    if (!email.contains('@')) return toast(context, t.invalidEmail);
-    if (_pwd.text.isEmpty) return toast(context, t.passwordHint);
+    if (_loading) return;
+    if (!_emailOk) return toast(context, t.invalidEmail);
+    if (!RegExp(r'^\d{6}$').hasMatch(_code.text.trim())) return toast(context, t.codeInvalid);
     setState(() => _loading = true);
     try {
       final s = context.read<Session>();
-      await s.login(email, _pwd.text);
-      if (!mounted || !widget.keepConnection) return;
+      final isNew = await s.login(_email.text, _code.text, inviteCode: _invite.text);
+      if (!mounted) return;
+      if (isNew) toast(context, t.registerDone);
+      if (!widget.keepConnection) return;
       if (s.mode == AccountMode.xboard) {
         Navigator.of(context).popUntil((r) => r.isFirst);
       } else {
         toast(context, t.subUnavailable);
       }
     } on ApiError catch (e) {
-      _failCount++;
       if (!mounted) return;
-      if (widget.keepConnection) {
-        toast(context, e.isNetwork ? t.loginNoRoute : e.message);
-      } else if (e.isNetwork) {
-        await _offerImport(t.networkErrorTitle, t.networkErrorBody);
-      } else if (_failCount >= 2) {
-        await _offerImport(t.loginFailed, '${e.message}\n\n${t.loginFailedImportHint}');
-      } else {
-        toast(context, e.message);
-      }
+      if (!e.isNetwork) _code.clear();
+      await _onError(e, t);
     } catch (e) {
       if (mounted) toast(context, e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _onError(ApiError e, AppLocalizations t) async {
+    _failCount++;
+    if (widget.keepConnection) {
+      toast(context, e.isNetwork ? t.loginNoRoute : e.message);
+    } else if (e.isNetwork) {
+      await _offerImport(t.networkErrorTitle, t.networkErrorBody);
+    } else if (_failCount >= 3) {
+      await _offerImport(t.loginFailed, '${e.message}\n\n${t.loginFailedImportHint}');
+    } else {
+      toast(context, e.message);
     }
   }
 
@@ -97,77 +151,95 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Widget _prefix(IconData i) =>
+      Padding(padding: const EdgeInsets.only(left: 16, right: 8), child: Icon(i));
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
-    return Scaffold(
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: KColors.bgGradient),
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
       // Windows 没有系统标题栏：登录页也要有一条能拖动窗口的顶栏
       appBar: widget.keepConnection || useWindowsChrome
-          ? AppBar(automaticallyImplyLeading: widget.keepConnection, flexibleSpace: windowDragArea)
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              automaticallyImplyLeading: widget.keepConnection, flexibleSpace: windowDragArea)
           : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 32),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: KPage(
               maxWidth: 460,
               child: AutofillGroup(
                 child: Column(
                   children: [
-                    const KLogo(size: 84),
-                    SizedBox(height: 28),
+                    const KLogo(size: 72),
+                    const SizedBox(height: 14),
                     Text(t.welcomeBack,
                         style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 10),
                     Text(t.loginSubtitle,
                         textAlign: TextAlign.center,
                         style: TextStyle(color: KColors.sub, fontSize: 14)),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 26),
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email, AutofillHints.username],
                       textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _countdown > 0 ? _codeFocus.requestFocus() : _sendCode(),
                       decoration: InputDecoration(
                         hintText: t.emailHint,
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.only(left: 16, right: 8),
-                          child: Icon(Icons.mail_outline_rounded),
-                        ),
+                        prefixIcon: _prefix(Icons.mail_outline_rounded),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
                     TextField(
-                      controller: _pwd,
-                      obscureText: _hide,
-                      autofillHints: const [AutofillHints.password],
+                      controller: _code,
+                      focusNode: _codeFocus,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      onChanged: (v) => v.length == 6 ? _login() : null, // 填满 6 位自动登录
                       onSubmitted: (_) => _login(),
                       decoration: InputDecoration(
-                        hintText: t.passwordHint,
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.only(left: 16, right: 8),
-                          child: Icon(Icons.lock_outline_rounded),
-                        ),
+                        hintText: t.emailCodeHint,
+                        prefixIcon: _prefix(Icons.verified_user_outlined),
                         suffixIcon: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: IconButton(
-                            icon: Icon(_hide
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined),
-                            onPressed: () => setState(() => _hide = !_hide),
+                          padding: const EdgeInsets.only(right: 10),
+                          child: TextButton(
+                            onPressed: _countdown > 0 || _sending ? null : _sendCode,
+                            child: Text(
+                                _sending ? '…' : (_countdown > 0 ? '${_countdown}s' : (_sent ? t.resendCode : t.sendCode)),
+                                style: TextStyle(
+                                    color: _countdown > 0 ? KColors.faint : KColors.lavender,
+                                    fontWeight: FontWeight.w700)),
                           ),
                         ),
                       ),
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => ForgotPage(email: _email.text))),
-                        child: Text(t.forgotPassword),
+                    if (_sent) ...[
+                      const SizedBox(height: 10),
+                      Text(t.codeSentTip,
+                          textAlign: TextAlign.center, style: TextStyle(color: KColors.sub, fontSize: 12.5, height: 1.5)),
+                    ],
+                    if (_showInvite) ...[
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _invite,
+                        decoration: InputDecoration(
+                          hintText: t.inviteCodeOptional,
+                          prefixIcon: _prefix(Icons.card_giftcard_rounded),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
+                    ],
+                    const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _loading ? null : _login,
                       child: _loading
@@ -181,16 +253,15 @@ class _LoginPageState extends State<LoginPage> {
                               const Icon(Icons.arrow_forward_rounded, size: 20),
                             ]),
                     ),
-                    const SizedBox(height: 26),
-                    _OrDivider(text: t.newUser),
-                    const SizedBox(height: 20),
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context)
-                          .push(MaterialPageRoute(builder: (_) => const RegisterPage())),
-                      child: Text(t.createAccount),
-                    ),
+                    const SizedBox(height: 14),
+                    if (!_showInvite)
+                      TextButton(
+                        onPressed: () => setState(() => _showInvite = true),
+                        child: Text(t.haveInvite, style: TextStyle(color: KColors.sub)),
+                      ),
+                    Text(t.loginCodeOnly, textAlign: TextAlign.center, style: TextStyle(color: KColors.faint, fontSize: 12)),
                     if (!widget.keepConnection) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 14),
                       TextButton.icon(
                         onPressed: () => Navigator.of(context)
                             .push(MaterialPageRoute(builder: (_) => const ImportPage())),
@@ -205,20 +276,6 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
-    );
+    ));
   }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider({required this.text});
-  final String text;
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        const Expanded(child: Divider()),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(text, style: TextStyle(color: KColors.sub, fontSize: 13)),
-        ),
-        const Expanded(child: Divider()),
-      ]);
 }

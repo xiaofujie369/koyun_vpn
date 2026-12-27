@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'dart:convert';
+
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -11,11 +14,15 @@ import 'bootstrap.dart';
 import 'reporter.dart';
 
 class UpdateInfo {
-  UpdateInfo({required this.version, required this.notes, required this.pageUrl, this.assetUrl});
+  UpdateInfo({required this.version, required this.notes, required this.pageUrl, this.assetUrl, this.manifest, this.manifestUrl});
   final String version;
   final String notes;
   final String pageUrl; // Release 网页
   final String? assetUrl; // 本平台的安装包
+
+  /// 签名清单 update.json：{"version":"1.1.11","files":{"windows":{"sha256":"…","sig":"…"}}}
+  final Map<String, dynamic>? manifest;
+  final String? manifestUrl;
 }
 
 /// 检查更新：读取 GitHub 上最新的正式 Release（草稿 / 预发布不算）。
@@ -82,6 +89,7 @@ class Updater extends ChangeNotifier {
         notes: (j['body'] ?? '').toString().trim(),
         pageUrl: (j['html_url'] ?? 'https://github.com/${AppConfig.updateRepo}/releases').toString(),
         assetUrl: asset,
+        manifestUrl: assets['update.json'],
       );
       return true;
     } on DioException catch (e) {
@@ -118,6 +126,7 @@ class Updater extends ChangeNotifier {
       notes: (latest['notes'] ?? '').toString(),
       pageUrl: (latest['page'] ?? 'https://github.com/${AppConfig.updateRepo}/releases').toString(),
       assetUrl: dl[Platform.operatingSystem] as String?,
+      manifest: latest['manifest'] is Map ? (latest['manifest'] as Map).cast<String, dynamic>() : null,
     );
     return true;
   }
@@ -162,6 +171,47 @@ class Updater extends ChangeNotifier {
     return false;
   }
 
+  /// 安装包签名校验（用和启动引导配置相同的 Ed25519 公钥）。
+  /// 更新包会自动静默安装，下载地址被劫持或文件被替换时必须拒绝。
+  static Future<bool> verifyPackage(
+      {required Map<String, dynamic>? manifest,
+      required String version,
+      required String platform,
+      required List<int> sha256,
+      List<int>? publicKey}) async {
+    try {
+      final f = (manifest!['files'] as Map)[platform] as Map;
+      final hex = sha256.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      if (manifest['version'] != version || f['sha256'] != hex) return false;
+      return await Ed25519().verify(
+        utf8.encode('koyun-update-v1\n$version\n$platform\n$hex'),
+        signature: Signature(base64Decode(f['sig'] as String),
+            publicKey: SimplePublicKey(publicKey ?? AppConfig.bootPub, type: KeyPairType.ed25519)),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> _manifestOf(UpdateInfo info) async {
+    if (info.manifest != null) return info.manifest;
+    if (info.manifestUrl == null) return null;
+    final r = await _dio.get<String>(info.manifestUrl!, options: Options(responseType: ResponseType.plain));
+    return jsonDecode(r.data!) as Map<String, dynamic>;
+  }
+
+  static Future<List<int>> _sha256(File f) async {
+    final sink = Sha256().newHashSink();
+    await for (final chunk in f.openRead()) {
+      sink.add(chunk);
+    }
+    sink.close();
+    return (await sink.hash()).bytes;
+  }
+
+  /// 上次安装失败是因为签名校验没通过
+  bool signatureFailed = false;
+
   /// 开始更新。返回 false 表示失败。
   Future<bool> install() async {
     final info = available;
@@ -170,6 +220,7 @@ class Updater extends ChangeNotifier {
       return launchUrl(Uri.parse(info.assetUrl ?? info.pageUrl), mode: LaunchMode.externalApplication)
           .catchError((_) => false);
     }
+    signatureFailed = false;
     try {
       progress = 0;
       notifyListeners();
@@ -185,6 +236,15 @@ class Updater extends ChangeNotifier {
           }
         },
       );
+      if (!await verifyPackage(
+          manifest: await _manifestOf(info),
+          version: info.version,
+          platform: Platform.operatingSystem,
+          sha256: await _sha256(File(file)))) {
+        await File(file).delete();
+        signatureFailed = true;
+        throw const FormatException('signature');
+      }
       // /SILENT 显示安装进度但不需要点"下一步"；安装完成后安装包会自动重新打开 App
       await Process.start(file, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'],
           mode: ProcessStartMode.detached);

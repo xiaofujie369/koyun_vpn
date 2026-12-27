@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/core_backend.dart';
 import '../../core/core_service.dart';
 import '../../core/mobile_backend.dart';
+import '../../l10n/gen/app_localizations.dart';
 import '../../services/ip_info.dart';
 import '../../services/session.dart';
 import '../../services/storage.dart';
@@ -116,6 +117,14 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  /// 一键换到能用的节点（同地区优先）
+  Future<void> _rescue(CoreService core) async {
+    final t = context.t;
+    final n = await core.rescue();
+    if (!mounted) return;
+    toast(context, n == null ? t.rescueNone : t.rescueDone(n.plainName));
+  }
+
   void _showError(CoreService core) {
     final t = context.t;
     final friendly = switch (core.errorKind) {
@@ -151,8 +160,11 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: () => Navigator.pop(c),
-            child: Text(t.ok),
+            onPressed: () {
+              Navigator.pop(c);
+              if (core.errorKind == 'nodeUnreachable') _rescue(core);
+            },
+            child: Text(core.errorKind == 'nodeUnreachable' ? t.rescueNode : t.ok),
           ),
         ],
       ),
@@ -166,19 +178,21 @@ class _DashboardPageState extends State<DashboardPage> {
     final s = context.watch<Session>();
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final statusText = switch (core.status) {
-      CoreStatus.running => t.connected,
+      CoreStatus.running => core.nodeUnreachable ? t.nodeDown : t.connected,
       CoreStatus.starting => t.connecting,
       CoreStatus.stopping => t.disconnecting,
       CoreStatus.stopped => core.errorKind == 'nodeUnreachable' ? t.connectFailed : t.notConnected,
     };
     final node = core.currentNode;
     final desktop = !(Platform.isAndroid || Platform.isIOS);
+    // 电脑版标准窗口（1024x576）首屏要能看到 TUN 和分流模式，间距收紧一些
+    final tight = wide && desktop;
 
     return RefreshIndicator(
       color: KColors.lavender,
       onRefresh: () => s.refresh(),
       child: ListView(
-        padding: EdgeInsets.only(top: wide ? 32 : 16, bottom: 28),
+        padding: EdgeInsets.only(top: tight ? 14 : (wide ? 32 : 16), bottom: 28),
         children: [
           KPage(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -195,18 +209,21 @@ class _DashboardPageState extends State<DashboardPage> {
                 const SizedBox(height: 12),
                 _WarnCard(
                   text: t.warnNodeUnreachable,
-                  action: t.changeNode,
-                  onAction: () => context.findAncestorStateOfType<HomeShellState>()?.goTo('nodes'),
+                  action: core.rescuing ? t.connecting : t.rescueNode,
+                  onAction: () => _rescue(core),
                 ),
               ],
-              SizedBox(height: wide ? 28 : 20),
-              Center(child: PowerButton(status: core.status, onTap: _toggle, size: wide ? 150 : 140)),
-              const SizedBox(height: 14),
+              SizedBox(height: tight ? 16 : (wide ? 28 : 20)),
+              Center(child: PowerButton(status: core.status, onTap: _toggle, size: tight ? 124 : (wide ? 150 : 140), warn: core.nodeUnreachable)),
+              SizedBox(height: tight ? 10 : 14),
               Center(
                 child: Text(statusText,
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+                    style: TextStyle(
+                        fontSize: tight ? 24 : 26,
+                        fontWeight: FontWeight.w700,
+                        color: core.running && core.nodeUnreachable ? KColors.warn : null)),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: tight ? 2 : 6),
               Center(
                 child: Text(
                   core.running && core.connectedAt != null
@@ -215,25 +232,26 @@ class _DashboardPageState extends State<DashboardPage> {
                   style: TextStyle(color: KColors.sub, letterSpacing: 1.5, fontSize: 13),
                 ),
               ),
-              const SizedBox(height: 22),
-              _SpeedRow(core: core),
-              const SizedBox(height: 22),
+              SizedBox(height: tight ? 12 : 22),
+              _SpeedRow(core: core, tight: tight),
+              SizedBox(height: tight ? 14 : 22),
               _NodeCard(
                 node: node == null
                     ? (core.selected == 'auto' ? t.autoSelect : core.selected)
                     : node.plainName,
                 code: node?.countryCode,
+                tight: tight,
                 sub: core.selected == 'auto' ? t.autoSelectDesc : node?.protocolLabel ?? '',
                 onTap: () => context.findAncestorStateOfType<HomeShellState>()?.goTo('nodes'),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: tight ? 12 : 16),
               // 修复：以前这里用 Flex + stretch 放在滚动列表里，宽窗口时报错导致整页空白
               if (wide && desktop)
                 IntrinsicHeight(
                   child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(child: _TunCard(core: core)),
-                    const SizedBox(width: 16),
-                    Expanded(child: _ModeCard(core: core)),
+                    Expanded(child: _TunCard(core: core, tight: true)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _ModeCard(core: core, tight: true)),
                   ]),
                 )
               else ...[
@@ -393,8 +411,9 @@ class _WarnCard extends StatelessWidget {
 }
 
 class _SpeedRow extends StatelessWidget {
-  const _SpeedRow({required this.core});
+  const _SpeedRow({required this.core, this.tight = false});
   final CoreService core;
+  final bool tight; // 一行显示：↓ 下载 3.3 MB/s 共 1.2 GB
   @override
   Widget build(BuildContext context) {
     final t = context.t;
@@ -409,6 +428,27 @@ class _SpeedRow extends StatelessWidget {
             ]),
           ]),
         );
+    if (tight) {
+      Widget line(IconData i, String label, String v, String total) => Expanded(
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(i, color: KColors.sub, size: 18),
+              const SizedBox(width: 6),
+              Text(label, style: TextStyle(color: KColors.sub, fontSize: 12)),
+              const SizedBox(width: 8),
+              Text(v, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(width: 8),
+              Flexible(
+                  child: Text(total,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: KColors.faint, fontSize: 12))),
+            ]),
+          );
+      return Row(children: [
+        line(Icons.south_rounded, t.download, fmtSpeed(core.downSpeed), fmtBytes(core.downTotal)),
+        line(Icons.north_rounded, t.upload, fmtSpeed(core.upSpeed), fmtBytes(core.upTotal)),
+      ]);
+    }
     return Row(children: [
       item(Icons.south_rounded, t.download, fmtSpeed(core.downSpeed), fmtBytes(core.downTotal)),
       item(Icons.north_rounded, t.upload, fmtSpeed(core.upSpeed), fmtBytes(core.upTotal)),
@@ -417,12 +457,14 @@ class _SpeedRow extends StatelessWidget {
 }
 
 class _NodeCard extends StatelessWidget {
-  const _NodeCard({required this.node, required this.sub, required this.onTap, this.code});
+  const _NodeCard({required this.node, required this.sub, required this.onTap, this.code, this.tight = false});
   final String node, sub;
   final String? code; // 地区代码：显示国旗图片
   final VoidCallback onTap;
+  final bool tight;
   @override
   Widget build(BuildContext context) => KCard(
+        padding: tight ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10) : const EdgeInsets.all(16),
         onTap: onTap,
         child: Row(children: [
           code != null
@@ -438,7 +480,7 @@ class _NodeCard extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(context.t.currentNode, style: TextStyle(color: KColors.sub, fontSize: 12)),
-              const SizedBox(height: 4),
+              SizedBox(height: tight ? 1 : 4),
               Text(node, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               if (sub.isNotEmpty)
@@ -452,12 +494,14 @@ class _NodeCard extends StatelessWidget {
 }
 
 class _TunCard extends StatelessWidget {
-  const _TunCard({required this.core});
+  const _TunCard({required this.core, this.tight = false});
   final CoreService core;
+  final bool tight;
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     return KCard(
+      padding: tight ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10) : const EdgeInsets.all(16),
       child: Row(children: [
         const IconBox(Icons.desktop_windows_outlined),
         const SizedBox(width: 14),
@@ -478,12 +522,22 @@ class _TunCard extends StatelessWidget {
 }
 
 class _ModeCard extends StatelessWidget {
-  const _ModeCard({required this.core});
+  const _ModeCard({required this.core, this.tight = false});
   final CoreService core;
+  final bool tight; // 只留三个按钮，说明放到鼠标悬停提示里
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final mode = core.storage.routeMode;
+    if (tight) {
+      return Tooltip(
+        message: '${t.routeMode}：${t.routeModeDesc}',
+        child: KCard(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Center(child: _segments(t, mode)),
+        ),
+      );
+    }
     return KCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -497,7 +551,12 @@ class _ModeCard extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 14),
-        Container(
+        _segments(t, mode),
+      ]),
+    );
+  }
+
+  Widget _segments(AppLocalizations t, RouteMode mode) => Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(color: KColors.field, borderRadius: BorderRadius.circular(14)),
           child: Row(children: [
@@ -531,10 +590,7 @@ class _ModeCard extends StatelessWidget {
                 ),
               ),
           ]),
-        ),
-      ]),
-    );
-  }
+        );
 }
 
 class _Footer extends StatelessWidget {

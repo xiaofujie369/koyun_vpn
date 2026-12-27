@@ -148,14 +148,16 @@ class _StatusDot extends StatelessWidget {
   const _StatusDot();
   @override
   Widget build(BuildContext context) {
-    final on = context.watch<CoreService>().running;
+    final core = context.watch<CoreService>();
+    final on = core.running;
+    final bad = on && core.nodeUnreachable;
     return Tooltip(
-      message: on ? context.t.connected : context.t.notConnected,
+      message: bad ? context.t.nodeDown : (on ? context.t.connected : context.t.notConnected),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         width: 7,
         height: 7,
-        decoration: BoxDecoration(color: on ? KColors.ok : KColors.faint, shape: BoxShape.circle),
+        decoration: BoxDecoration(color: bad ? KColors.warn : (on ? KColors.ok : KColors.faint), shape: BoxShape.circle),
       ),
     );
   }

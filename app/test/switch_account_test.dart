@@ -37,7 +37,7 @@ class FakePanel {
         r.response.statusCode = loginStatus;
         r.response.write(jsonEncode(loginStatus == 200
             ? {'data': {'auth_data': 'token', 'token': 't'}}
-            : {'message': '密码错误'}));
+            : {'message': '邮箱或验证码错误'}));
       } else if (p.endsWith('/user/getSubscribe')) {
         r.response.write(jsonEncode({'data': {'subscribe_url': '$base/s/abc', 'token': 'abc'}}));
       } else if (p == '/s/abc') {
@@ -82,16 +82,16 @@ void main() {
       await s.importLocal(subJson('本地节点'));
       final seen = <int>[];
       s.addListener(() => seen.add(s.nodes.length));
-      await s.login('a@b.com', 'pw');
+      await s.login('a@b.com', '123456');
       expect(s.mode, AccountMode.xboard);
       expect(s.nodes.single.tag, '账号节点');
       expect(seen.contains(0), isFalse, reason: '节点被清空会导致连接断开');
     });
 
-    test('密码错误：还是本地模式，节点不变', () async {
+    test('验证码错误：还是本地模式，节点不变', () async {
       await s.importLocal(subJson('本地节点'));
       panel.loginStatus = 400;
-      await expectLater(s.login('a@b.com', 'bad'), throwsA(isA<ApiError>()));
+      await expectLater(s.login('a@b.com', '000000'), throwsA(isA<ApiError>()));
       expect(s.mode, AccountMode.local);
       expect(s.nodes.single.tag, '本地节点');
     });
@@ -101,7 +101,7 @@ void main() {
       panel.subStatus = 403;
       final seen = <int>[];
       s.addListener(() => seen.add(s.nodes.length));
-      await s.login('a@b.com', 'pw');
+      await s.login('a@b.com', '123456');
       expect(s.mode, AccountMode.local);
       expect(s.nodes.single.tag, '本地节点');
       expect(s.storage.authData, isNull);
@@ -111,7 +111,7 @@ void main() {
 
     test('普通账号套餐到期：仍然清空节点（原有行为不变）', () async {
       panel.subStatus = 403;
-      await s.login('a@b.com', 'pw');
+      await s.login('a@b.com', '123456');
       expect(s.mode, AccountMode.xboard);
       expect(s.nodes, isEmpty);
     });
@@ -154,7 +154,7 @@ void main() {
     });
 
     test('账号登录后、退出后、重启后备用订阅都还在，切回来带着地址', () async {
-      await s.login('a@b.com', 'pw');
+      await s.login('a@b.com', '123456');
       await s.logout();
       expect(s.nodes, isEmpty);
       expect(s.backupNodeCount, 1);
@@ -244,7 +244,7 @@ void main() {
       final nodes = [ProxyNode({'type': 'anytls', 'tag': 'A', 'server': '1.2.3.4', 'server_port': 443, 'password': 'x'})];
       Map<String, dynamic> build({bool tester = false}) => ConfigBuilder.build(CoreOptions(
             nodes: nodes, selected: 'A', ruleSetDir: '/tmp', workDir: '/tmp', clashPort: 1, clashSecret: 's',
-            tun: false, mixedPort: 2, routeMode: RouteMode.rule, ipv6: false, testPort: 3, testSecret: 'pw',
+            tun: false, mixedPort: 2, routeMode: RouteMode.rule, ipv6: false, testPort: 3, testSecret: '123456',
             testerOnly: tester));
       bool hasUser(Map<String, dynamic> c) => jsonEncode(c).contains('"username":"app"');
       final cfg = build();

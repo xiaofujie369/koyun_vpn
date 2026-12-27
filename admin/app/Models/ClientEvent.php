@@ -23,6 +23,7 @@ class ClientEvent extends Model
         'node_unreachable' => '节点不通',
         'proxy_guard' => '代理被改回',
         'net_reset' => '网络切换',
+        'node_rescue' => '一键换节点',
     ];
 
     /** AI 启动器的事件类型 */
@@ -35,12 +36,12 @@ class ClientEvent extends Model
     ];
 
     /** AI 启动器的程序（profile） */
-    public const PROFILES = ['claude-code' => 'Claude Code', 'codex' => 'Codex', 'browser' => 'AI 浏览器', 'custom' => '自定义'];
+    public const PROFILES = ['claude-code' => 'Claude Code', 'codex' => 'Codex', 'claude-desktop' => 'Claude 桌面版', 'browser' => 'AI 浏览器', 'custom' => '自定义'];
 
     /** AI 启动器的检测项（items.id） */
     public const CHECK_ITEMS = [
         'exit' => '出口 IP', 'risk' => 'IP 质量', 'region' => '地区', 'target' => '目标 API', 'ipv6' => 'IPv6',
-        'node' => '节点', 'exe' => '程序路径', 'firewall' => '防火墙', 'project' => '项目目录', 'tz' => '时区',
+        'node' => '节点', 'exe' => '程序路径', 'firewall' => '防火墙', 'project' => '项目目录', 'tz' => '时区', 'running' => '程序已在运行',
     ];
 
     public static function typeName(string $t): string
@@ -54,6 +55,15 @@ class ClientEvent extends Model
         'tunAdapter' => 'TUN 网卡创建失败',
         'macNotAdmin' => 'Mac 非管理员账号',
     ];
+
+    /** 事件实际发生的时间（App 攒着上报，created_at 是收到的时间）；客户端时间明显不对时用收到的时间 */
+    public function happenedAt()
+    {
+        $c = $this->created_at;
+        if (! $this->ts || ! $c) return $c;
+        $t = \Illuminate\Support\Carbon::createFromTimestamp((int) $this->ts, config('app.timezone'));
+        return $t->between($c->copy()->subDays(30), $c->copy()->addMinutes(10)) ? $t : $c;
+    }
 
     public function device()
     {

@@ -41,7 +41,7 @@
   <tr><th>状态</th><th>设备</th><th>平台 / 版本</th><th>节点</th><th>方式</th><th>已连接</th><th>网速（心跳时）</th><th>最后联系</th><th>IP</th></tr>
   @forelse($devices as $d)
   <tr>
-    <td>@if($d->online_confirmed)<span class="tag t-ok">在线</span>@else<span class="tag t-warn" title="旧版没有心跳，根据最后一次连接事件推测">推测</span>@endif</td>
+    <td>@if($d->online_confirmed)<span class="tag t-ok">在线</span>@else<span class="tag t-warn" title="还没收到心跳，根据最后一次连接事件推测">推测</span>@endif</td>
     <td class="mono"><a href="{{ route('admin.devices.show', $d) }}">{{ substr($d->id,0,8) }}</a>@if($d->is_test) <span class="tag">测试机</span>@endif</td>
     <td>{{ $d->platform }} · v{{ $d->app_version }}</td>
     <td>{{ $d->conn_node ?: '—' }}</td>

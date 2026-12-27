@@ -57,6 +57,8 @@ return [
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix' => '',
             'prefix_indexes' => true,
+            // 时间列是 TIMESTAMP（存的是绝对时间）：连接时区必须和 app.timezone 一致，读写才是同一个时刻
+            'timezone' => env('DB_TIMEZONE', '+08:00'),
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([

@@ -237,4 +237,35 @@ void main() {
     });
   }
   }
+
+  // 对比新旧界面用：节点不通的状态、用户中心往下滚的设置区
+  for (final name in ['home-bad', 'settings']) {
+    testWidgets('截图 $name', skip: !Platform.environment.containsKey('SHOTS'), (tester) async {
+      tester.view.physicalSize = const Size(1024, 576);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final (s, c) = await _services();
+      c.selected = s.nodes.first.tag;
+      if (name == 'home-bad') {
+        c.status = CoreStatus.running;
+        c.connectedAt = DateTime.now().subtract(const Duration(minutes: 3));
+        c.nodeUnreachable = true;
+      }
+      await tester.pumpWidget(RepaintBoundary(child: _app(s, c)));
+      if (name == 'settings') {
+        tester.state<HomeShellState>(find.byType(HomeShell)).goTo('profile');
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.drag(find.byType(ListView).last, const Offset(0, -760));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var k = 0; k < 3; k++) {
+        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
+        await tester.pump();
+      }
+      await expectLater(find.byType(RepaintBoundary).first, matchesGoldenFile('shots/$name.png'));
+      c.status = CoreStatus.stopped;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
 }

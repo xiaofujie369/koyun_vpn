@@ -41,7 +41,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (!mounted) return;
     if (!ok) {
       setState(() => _working = false);
-      toast(context, context.t.updateFailed);
+      toast(context, u.signatureFailed ? context.t.updateBadSign : context.t.updateFailed);
     } else if (u.progress == null) {
       Navigator.pop(context); // 浏览器下载的平台：关闭对话框
     }

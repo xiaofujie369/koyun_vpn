@@ -20,7 +20,7 @@
     <div class="v">{!! $checks['n'] ? $rateTag($checks['passed'], $checks['n']) : '—' !!}</div>
     <div class="s">检测 {{ $checks['n'] }} 次（检测并启动 {{ $checks['launch'] }}）· 通过 {{ $checks['passed'] }} · 平均 {{ $checks['n'] ? round($checks['ms']/$checks['n']) : 0 }} ms</div></div>
   <div class="card stat"><div class="k">会话</div><div class="v">{{ $sess['start'] }}</div>
-    <div class="s">结束 {{ $sess['end'] }} · 平均 {{ $sess['end'] ? gmdate('H:i:s', intdiv($sess['dur'], $sess['end'])) : '—' }} ·
+    <div class="s">结束 {{ $sess['end'] }} · 平均 {{ $sess['end'] ? \App\Services\Fmt::duration(intdiv($sess['dur'], $sess['end'])) : '—' }} ·
       强制结束 {{ $sess['forced'] }}（{{ $sess['end'] ? round($sess['forced']*100/$sess['end']) : 0 }}%）</div></div>
 </div>
 

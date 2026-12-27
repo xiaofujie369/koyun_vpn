@@ -187,35 +187,21 @@ class XboardApi {
 
   // ---------------- 账号 ----------------
 
-  Future<String> login(String email, String password) async {
-    final data = await _request('POST', 'passport/auth/login',
-        body: {'email': email, 'password': password}, auth: false);
-    return _extractAuth(data);
-  }
-
-  Future<String> register({
-    required String email,
-    required String password,
-    String? emailCode,
-    String? inviteCode,
-  }) async {
-    final data = await _request('POST', 'passport/auth/register', auth: false, body: {
+  /// 邮箱验证码登录。没注册过的邮箱，验证通过后由网站自动创建账号（和网页版一样，web=1）。
+  /// 返回 (登录凭证, 是否新注册)
+  Future<(String, bool)> login(String email, String code, {String? inviteCode}) async {
+    final data = await _request('POST', 'passport/auth/login', auth: false, body: {
       'email': email,
-      'password': password,
-      if (emailCode != null && emailCode.isNotEmpty) 'email_code': emailCode,
+      'email_code': code,
+      'web': 1,
       if (inviteCode != null && inviteCode.isNotEmpty) 'invite_code': inviteCode,
     });
-    return _extractAuth(data);
+    return (_extractAuth(data), data is Map && data['is_new'] == true);
   }
 
   Future<void> sendEmailCode(String email) async {
     await _request('POST', 'passport/comm/sendEmailVerify',
         body: {'email': email}, auth: false);
-  }
-
-  Future<void> resetPassword(String email, String code, String password) async {
-    await _request('POST', 'passport/auth/forget',
-        body: {'email': email, 'email_code': code, 'password': password}, auth: false);
   }
 
   String _extractAuth(dynamic data) {

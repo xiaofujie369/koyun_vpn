@@ -15,7 +15,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.koyun.vpn.vpn.KoyunVpnService
-import com.koyun.vpn.vpn.VpnState
+import com.koyun.vpn.vpn.VpnBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
                         result.error("bad_config", "empty config", null)
                     } else {
                         KoyunVpnService.saveConfig(this, config)
+                        VpnBridge.query(this) // 先登记，启动过程中的状态才收得到
                         ContextCompat.startForegroundService(
                             this,
                             Intent(this, KoyunVpnService::class.java).setAction(KoyunVpnService.ACTION_START),
@@ -50,11 +51,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "stop" -> {
-                    KoyunVpnService.stop(this)
+                    if (VpnBridge.query(this).first != "stopped") KoyunVpnService.stop(this)
                     result.success(null)
                 }
-                "status" -> result.success(VpnState.status)
-                "interrupted" -> result.success(KoyunVpnService.interrupted(this))
+                "status" -> result.success(VpnBridge.query(this).first)
+                "interrupted" -> result.success(VpnBridge.query(this).second)
                 "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
                 "batteryExempt" -> result.success(batteryExempt())
                 "requestBatteryExempt" -> result.success(requestBatteryExempt())
@@ -74,12 +75,12 @@ class MainActivity : FlutterActivity() {
 
         EventChannel(messenger, "koyun/core/events").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
-                VpnState.sink = events
-                events.success(mapOf("status" to VpnState.status))
+                VpnBridge.sink = events
+                events.success(mapOf("status" to VpnBridge.query(this@MainActivity).first))
             }
 
             override fun onCancel(arguments: Any?) {
-                VpnState.sink = null
+                VpnBridge.sink = null
             }
         })
     }

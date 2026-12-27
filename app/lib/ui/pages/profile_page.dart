@@ -84,7 +84,7 @@ class _ProfilePageState extends State<ProfilePage> {
               _Item(Icons.send_rounded, t.joinGroup, onTap: () => openUrl(context, tg)),
           ]),
           const SizedBox(height: 14),
-          _Section(title: t.settings, icon: Icons.tune_rounded, children: [
+          _Section(title: t.settingsGeneral, icon: Icons.tune_rounded, children: [
             _Item(Icons.translate_rounded, t.language,
                 trailing: Text(_langName(context, s.storage.localeOverride),
                     style: TextStyle(color: KColors.sub)),
@@ -110,12 +110,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 final now = await Autostart.enabled();
                 if (mounted) setState(() => _autostart = now);
               }),
-            if (Platform.isWindows || Platform.isMacOS)
-              _SwitchItem(Icons.shield_outlined, t.proxyGuard, t.proxyGuardDesc, value: s.storage.proxyGuard,
-                  onChanged: (v) async {
-                await core.setProxyGuard(v);
-                setState(() {});
-              }),
+          ]),
+          const SizedBox(height: 14),
+          _Section(title: t.settingsNetwork, icon: Icons.alt_route_rounded, children: [
             if (Platform.isAndroid)
               _Item(Icons.apps_rounded, t.perAppTitle,
                   trailing: Text(
@@ -129,11 +126,24 @@ class _ProfilePageState extends State<ProfilePage> {
                 await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppsProxyPage()));
                 if (mounted) setState(() {});
               }),
+            _SwitchItem(Icons.bolt_rounded, t.fakeIp, t.fakeIpDesc, value: s.storage.fakeIp, onChanged: (v) async {
+              await core.setFakeIp(v);
+              if (mounted) setState(() {});
+            }),
             _SwitchItem(Icons.lan_outlined, 'IPv6', t.ipv6Desc, value: s.storage.ipv6, onChanged: (v) async {
               await s.storage.setIpv6(v);
               setState(() {});
               if (core.running) await core.connect();
             }),
+            if (Platform.isWindows || Platform.isMacOS)
+              _SwitchItem(Icons.shield_outlined, t.proxyGuard, t.proxyGuardDesc, value: s.storage.proxyGuard,
+                  onChanged: (v) async {
+                await core.setProxyGuard(v);
+                setState(() {});
+              }),
+          ]),
+          const SizedBox(height: 14),
+          _Section(title: t.settingsAbout, icon: Icons.info_outline_rounded, children: [
             _Item(Icons.feedback_outlined, t.feedback, onTap: () => showFeedback(context)),
             _Item(Icons.article_outlined, t.logs, onTap: () => _showLogs(context, core)),
             ListenableBuilder(

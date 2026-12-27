@@ -21,6 +21,7 @@ boot.json 内容经过 AES-256-GCM 加密 + Ed25519 签名：
   convert 订阅转换网站地址（可选）
   stats  数据管理后台 {"url": "https://...", "key": "客户端密钥"}（可选）
   latest 更新信息（可选，格式见 docs/后台接口说明.md）
+  sign   订阅请求签名密钥 {"id": "k1", "key": "base64"}（可选，和 Xboard 专属节点插件的 sign_keys 一致）
 
 密钥和明文配置保存在 /root/koyunvpn/koyunvpn资料/（不会上传 GitHub）。
 """
@@ -127,6 +128,15 @@ def check_cfg(cfg: dict):
     st = cfg.get("stats")
     if st is not None and (not isinstance(st, dict) or not str(st.get("url", "")).startswith("https://") or not st.get("key")):
         sys.exit("❌ stats 必须是 {\"url\": \"https://...\", \"key\": \"...\"}")
+
+    sg = cfg.get("sign")
+    if sg is not None:
+        try:
+            ok = sg["id"].isalnum() and sg["id"].islower() and len(sg["id"]) <= 16 and len(unb64(sg["key"])) >= 32
+        except Exception:  # noqa
+            ok = False
+        if not ok:
+            sys.exit("❌ sign 必须是 {\"id\": \"k1\", \"key\": \"至少 32 字节的 base64\"}")
 
 
 def load_plain() -> dict:

@@ -8,6 +8,7 @@ import '../api/xboard_api.dart';
 import '../app_config.dart';
 import '../models/node.dart';
 import 'net_route.dart';
+import 'request_sign.dart';
 import 'storage.dart';
 import 'sub_parser.dart';
 
@@ -101,20 +102,11 @@ class Session extends ChangeNotifier {
 
   // ---------------- 登录 / 注册 ----------------
 
-  Future<void> login(String email, String password) async {
-    final auth = await api.login(email.trim(), password);
+  /// 验证码登录，没注册过的邮箱自动注册。返回是否新注册
+  Future<bool> login(String email, String code, {String? inviteCode}) async {
+    final (auth, isNew) = await api.login(email.trim(), code.trim(), inviteCode: inviteCode?.trim());
     await _onAuthed(auth, email);
-  }
-
-  Future<void> register({
-    required String email,
-    required String password,
-    String? emailCode,
-    String? inviteCode,
-  }) async {
-    final auth = await api.register(
-        email: email.trim(), password: password, emailCode: emailCode, inviteCode: inviteCode);
-    await _onAuthed(auth, email);
+    return isNew;
   }
 
   Future<void> _onAuthed(String auth, String email) async {
@@ -331,7 +323,10 @@ class Session extends ChangeNotifier {
   Future<(RefreshResult, String?)> _fetchSub(String url) async {
     Response<String> res;
     try {
-      res = await _subDio.get<String>(url, options: Options(headers: {'Referer': url}));
+      // 只有登录账号的请求才签名：导入的链接 / 文件刷新时拿不到 Koyun 专属节点
+      final sign = mode == AccountMode.xboard ? await RequestSign.header(url) : null;
+      res = await _subDio.get<String>(url,
+          options: Options(headers: {'Referer': url, if (sign != null) RequestSign.headerName: sign}));
     } catch (e) {
       lastError = e.toString();
       return (RefreshResult.networkFail, null);

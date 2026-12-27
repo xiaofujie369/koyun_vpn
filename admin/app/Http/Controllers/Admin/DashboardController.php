@@ -14,7 +14,7 @@ class DashboardController extends Controller
     public function index()
     {
         // 统计结果缓存 2 分钟，避免频繁扫表
-        $s = Cache::remember('koyun_dashboard', 120, fn () => $this->stats());
+        $s = Cache::remember('koyun_dashboard_2', 120, fn () => $this->stats());
         $s['feedback_new'] = Feedback::where('status', 'new')->count();
         $s['online'] = Device::online()->real()->count();
         return view('admin.dashboard', $s);
@@ -85,7 +85,25 @@ class DashboardController extends Controller
         // 版本升级进度（近 7 天活跃）
         $adoption = Device::vpn()->real()->where('last_seen_at', '>=', $d7)->selectRaw('platform, app_version, COUNT(*) c')
             ->groupBy('platform', 'app_version')->get()->groupBy('platform')
-            ->map(fn ($rows) => $rows->sortByDesc('app_version', SORT_NATURAL)->pluck('c', 'app_version'));
+            ->map(fn ($rows) => $rows->sort(fn ($a, $b) => version_compare($b->app_version, $a->app_version))->pluck('c', 'app_version'));
+
+        // 各版本使用体验（近 7 天）：按设备当前版本归类。用来对比新版有没有真的变好
+        $tag = fn ($q) => $q->join('devices', 'devices.id', '=', 'client_events.device_id');
+        $n2 = Json::field('node', 'client_events.data');
+        $m2 = Json::field('ms', 'client_events.data');
+        $r2 = Json::field('reason', 'client_events.data');
+        $exp = $tag(DB::table('client_events'))->where('client_events.product', 'vpn')->where('devices.is_test', false)
+            ->where('client_events.created_at', '>=', $d7)
+            ->whereIn('client_events.type', ['connect_ok', 'connect_fail', 'core_recover', 'core_exit', 'node_rescue'])
+            ->selectRaw("devices.platform platform, devices.app_version version, COUNT(DISTINCT client_events.device_id) devices,
+                SUM(CASE WHEN type='connect_ok' THEN 1 ELSE 0 END) ok, SUM(CASE WHEN type='connect_fail' THEN 1 ELSE 0 END) fail,
+                ROUND(AVG(CASE WHEN type='connect_ok' AND $n2 LIKE 'auto%' THEN $m2 END)) ms_auto,
+                ROUND(AVG(CASE WHEN type='connect_ok' AND $n2 NOT LIKE 'auto%' THEN $m2 END)) ms_node,
+                SUM(CASE WHEN type='core_recover' AND $r2='process_died' THEN 1 ELSE 0 END) killed,
+                SUM(CASE WHEN type='core_exit' THEN 1 ELSE 0 END) exits,
+                SUM(CASE WHEN type='node_rescue' THEN 1 ELSE 0 END) rescue")
+            ->groupBy('devices.platform', 'devices.app_version')->get()
+            ->sort(fn ($a, $b) => [$a->platform, 0] <=> [$b->platform, 0] ?: version_compare($b->version, $a->version))->values();
 
         $guard = $ev()->where('type', 'proxy_guard')->where('created_at', '>=', $d7)->count();
 
@@ -106,6 +124,7 @@ class DashboardController extends Controller
             'health' => $health,
             'adoption' => $adoption,
             'guard_7d' => $guard,
+            'experience' => $exp,
             'tests' => $tests->count(),
             'generated_at' => now()->format('H:i:s'),
         ];

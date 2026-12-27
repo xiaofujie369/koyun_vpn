@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', fn () => response('OK', 200)->header('Content-Type', 'text/plain'));
 
 // 后台：随机路径（.env 的 ADMIN_PATH），类似 Xboard 的安全入口
-Route::prefix(config('koyun.admin_path'))->name('admin.')->group(function () {
+Route::prefix(config('koyun.admin_path'))->name('admin.')->middleware(\App\Http\Middleware\ScalarQuery::class)->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('login', [AuthController::class, 'show'])->name('login');
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:admin-login');

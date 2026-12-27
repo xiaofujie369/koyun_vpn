@@ -70,7 +70,7 @@ class KoyunVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             tmp.renameTo(configFile(ctx))
         }
 
-        /** 用户是否想保持连接。内核和 App 在同一进程，崩溃后什么都不会运行，所以要存到磁盘 */
+        /** 用户是否想保持连接。进程崩溃后什么都不会运行，所以要存到磁盘（只在 :vpn 进程读写） */
         private fun setWanted(ctx: Context, wanted: Boolean) {
             ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putBoolean("wanted", wanted).apply()
         }
@@ -80,8 +80,8 @@ class KoyunVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             VpnState.status == "stopped" &&
                 ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).getBoolean("wanted", false)
 
+        /** 界面进程里不能看 VpnState（那是另一个进程的），调用前先用 VpnBridge 确认正在运行 */
         fun stop(ctx: Context) {
-            if (VpnState.status == "stopped") return
             ctx.startService(Intent(ctx, KoyunVpnService::class.java).setAction(ACTION_STOP))
         }
 

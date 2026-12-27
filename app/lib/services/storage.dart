@@ -126,6 +126,10 @@ class Storage {
   bool get tunMode => _p.getBool('tun') ?? false;
   Future<void> setTunMode(bool v) => _p.setBool('tun', v);
 
+  /// 增强模式（Fake-IP），只在 TUN / 手机 VPN 下生效
+  bool get fakeIp => _p.getBool('fake_ip') ?? false;
+  Future<void> setFakeIp(bool v) => _p.setBool('fake_ip', v);
+
   bool get ipv6 => _p.getBool('ipv6') ?? false;
   Future<void> setIpv6(bool v) => _p.setBool('ipv6', v);
 

@@ -313,12 +313,7 @@ class DesktopBackend extends CoreBackend {
     }
   }
 
-  String _lastError() {
-    final lines = [..._logs];
-    final err = lines.lastWhere((l) => l.contains('FATAL') || l.contains('ERROR'),
-        orElse: () => lines.isEmpty ? 'core exited' : lines.last);
-    return err.replaceFirst(RegExp(r'^.*?(FATAL|ERROR)\]?\s*'), '');
-  }
+  String _lastError() => pickCoreError(_logs);
 
   Future<void> _restoreProxy() async {
     if (_sysProxySet) {

@@ -16,6 +16,7 @@
       <div class="field"><label class="f">Windows 安装包地址（-setup.exe）</label><input type="url" name="windows" value="{{ old('windows', $l['downloads']['windows'] ?? '') }}" placeholder="https://"></div>
       <div class="field"><label class="f">安卓 APK 地址</label><input type="url" name="android" value="{{ old('android', $l['downloads']['android'] ?? '') }}" placeholder="https://"></div>
       <div class="field"><label class="f">macOS 安装包地址</label><input type="url" name="macos" value="{{ old('macos', $l['downloads']['macos'] ?? '') }}" placeholder="https://"></div>
+      <div class="field"><label class="f">签名清单（发布文件 update.json 的全部内容；1.1.10 起 Windows 自动更新必须有，否则会拒绝安装）</label><textarea name="manifest">{{ old('manifest', ! empty($l['manifest']) ? json_encode($l['manifest'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '') }}</textarea></div>
       <button class="btn">保存</button>
     </form>
   </div>

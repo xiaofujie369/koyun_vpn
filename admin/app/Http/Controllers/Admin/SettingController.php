@@ -29,13 +29,15 @@ class SettingController extends Controller
             'windows' => 'nullable|url:https|max:500',
             'android' => 'nullable|url:https|max:500',
             'macos' => 'nullable|url:https|max:500',
-        ], ['version.regex' => '版本号格式应为 1.2.3', '*.url' => '必须是 https:// 开头的网址']);
+            'manifest' => 'nullable|json|max:5000',
+        ], ['manifest.json' => '签名清单不是完整的 update.json 内容', 'version.regex' => '版本号格式应为 1.2.3', '*.url' => '必须是 https:// 开头的网址']);
         Setting::put('latest', [
             'enabled' => (bool) ($d['enabled'] ?? false),
             'version' => $d['version'] ?? '',
             'notes' => $d['notes'] ?? '',
             'page' => $d['page'] ?? '',
             'downloads' => ['windows' => $d['windows'] ?? '', 'android' => $d['android'] ?? '', 'macos' => $d['macos'] ?? ''],
+            'manifest' => json_decode($d['manifest'] ?? '', true) ?: null,
         ]);
         return back()->with('ok', '更新信息已保存');
     }

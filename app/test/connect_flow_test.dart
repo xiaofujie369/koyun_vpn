@@ -113,4 +113,30 @@ void main() {
     }
     expect(core.nodeUnreachable, isFalse);
   });
+
+  test('一键换节点：从连不上的节点换到能用的', skip: skip, () async {
+    await pick(blocked);
+    await core.connect();
+    expect(core.errorKind, 'nodeUnreachable');
+    final n = await core.rescue();
+    expect(n?.tag, good);
+    expect(core.selected, good);
+    expect(core.status, CoreStatus.running, reason: 'lastError=${core.lastError}');
+  });
+
+  test('自动选择：多数节点不通（数据包被丢弃）也能很快连上', skip: skip, () async {
+    final s = core.session;
+    s.nodes = [
+      // 192.0.2.x 是文档专用地址，连接会一直等到超时，和被封锁的节点一样
+      for (var i = 1; i <= 12; i++) ProxyNode({'tag': '黑洞$i', 'type': 'socks', 'server': '192.0.2.$i', 'server_port': 1080}),
+      s.nodes.last,
+    ];
+    await pick('auto');
+    final sw = Stopwatch()..start();
+    await core.connect();
+    // ignore: avoid_print
+    print('自动选择连接用时 ${sw.elapsedMilliseconds} ms');
+    expect(core.status, CoreStatus.running, reason: 'lastError=${core.lastError} kind=${core.errorKind}');
+    expect(sw.elapsed, lessThan(const Duration(seconds: 8)));
+  });
 }

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 
 import '../app_config.dart';
 import 'net_route.dart';
+import 'request_sign.dart';
 import 'storage.dart';
 
 /// 启动引导配置（放在 Cloudflare Pages 仓库 koyunoss 的 boot.json）。
@@ -111,6 +112,7 @@ class Bootstrap {
     final convert = (cfg['convert'] ?? '').toString().trim();
     AppConfig.bootConvert = convert.startsWith('https://') ? convert.replaceAll(RegExp(r'/+$'), '') : '';
     latest = cfg['latest'] is Map ? (cfg['latest'] as Map).cast<String, dynamic>() : null;
+    RequestSign.configure(cfg['sign']);
     // 数据管理后台地址和密钥：{"url":"https://...","key":"..."}
     final st = cfg['stats'];
     if (st is Map) {

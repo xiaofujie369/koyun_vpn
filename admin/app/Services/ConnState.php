@@ -23,12 +23,29 @@ class ConnState
     /** 没有心跳的旧版：最后一次连接事件超过这么久就不再算“推测在线” */
     public const LEGACY_MAX_HOURS = 72;
 
+    /** 从这个版本起 App 有心跳 */
+    public const HEARTBEAT_VERSION = '1.1.8';
+
+    /** 有心跳的版本刚连上、第一次心跳还没到时，最多算这么久“推测在线”（5 分钟一次 + 最多攒 5 分钟 + 余量） */
+    public const FIRST_HEARTBEAT_MIN = 17;
+
+    public static function hasHeartbeat(?string $version): bool
+    {
+        return version_compare((string) $version, self::HEARTBEAT_VERSION, '>=');
+    }
+
+    /** 没有心跳记录的设备，最后一次连接事件多久以内算“推测在线” */
+    public static function guessSince(?string $version): Carbon
+    {
+        return self::hasHeartbeat($version) ? now()->subMinutes(self::FIRST_HEARTBEAT_MIN) : now()->subHours(self::LEGACY_MAX_HOURS);
+    }
+
     /** 事件里的客户端时间（Unix 秒）合理就用它，否则用服务器时间 */
     private static function at(array $e, Carbon $now): Carbon
     {
         $ts = $e['ts'] ?? null;
         if (is_numeric($ts)) {
-            $t = Carbon::createFromTimestamp((int) $ts);
+            $t = Carbon::createFromTimestamp((int) $ts, config('app.timezone'));
             if ($t->between($now->copy()->subDays(2), $now->copy()->addMinutes(10))) return $t;
         }
         return $now->copy();
@@ -49,11 +66,12 @@ class ConnState
                 case 'connect_ok':
                 case 'heartbeat':
                     $isHb = $e['type'] === 'heartbeat';
+                    if (! $isHb) $u['heartbeat_at'] = null; // 新的一次连接：上次留下的旧心跳不能让它显示成“失联”
                     // 连接成功 = 新的一次连接；心跳只在之前不是“连接中”时才算新连接（比如断开事件丢了）。
                     // 心跳里带了 since（App 记录的连接开始时间）就用它
                     if (! $isHb || $state !== 'connected') {
                         $u['conn_since'] = $isHb && is_numeric($d['since'] ?? null)
-                            ? Carbon::createFromTimestamp((int) $d['since']) : $at;
+                            ? Carbon::createFromTimestamp((int) $d['since'], config('app.timezone')) : $at;
                         $u['conn_changed_at'] = $at;
                     }
                     $state = 'connected';

@@ -134,6 +134,7 @@ class ClientController extends Controller
                 'page' => $latest['page'] ?? '',
                 'downloads' => array_filter($latest['downloads'] ?? []),
             ];
+            if (! empty($latest['manifest'])) $out['latest']['manifest'] = $latest['manifest'];
         }
         return response()->json((object) $out);
     }

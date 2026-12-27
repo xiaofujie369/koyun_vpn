@@ -23,6 +23,8 @@ class CoreOptions {
     this.tunName,
     this.includePackages = const [],
     this.excludePackages = const [],
+    this.fakeIp = false,
+    this.tunSeed = 0,
   });
 
   final List<ProxyNode> nodes;
@@ -53,6 +55,13 @@ class CoreOptions {
   /// 安卓分应用代理：只代理这些应用 / 这些应用不走代理（二选一）
   final List<String> includePackages;
   final List<String> excludePackages;
+
+  /// 增强模式（Fake-IP）：只在 TUN 模式有效。国外域名立即返回一个假地址，不用等远程 DNS，
+  /// 连接时内核再换回域名交给节点解析。国内域名、局域网和联网检测仍返回真实地址。
+  final bool fakeIp;
+
+  /// TUN 地址序号。旧网卡还占着默认地址（“object already exists”）时换一段重试
+  final int tunSeed;
 }
 
 /// 生成 sing-box 1.14 配置。
@@ -107,6 +116,21 @@ class ConfigBuilder {
     ];
   }
 
+  /// Fake-IP 模式下仍要真实地址的域名：局域网名称、系统联网检测（否则 Windows 会显示“无 Internet”）、
+  /// 对时、需要真实地址打洞的游戏机和语音服务
+  static const realIpDomains = {
+    'domain': [
+      'localhost.ptlogin2.qq.com', 'localhost.sec.qq.com', 'localhost.work.weixin.qq.com',
+      'captive.apple.com', 'connectivitycheck.gstatic.com', 'connectivitycheck.android.com',
+      'time.windows.com', 'time.apple.com', 'time.google.com', 'time.android.com',
+    ],
+    'domain_suffix': [
+      'lan', 'local', 'localdomain', 'home.arpa', 'localhost',
+      'msftconnecttest.com', 'msftncsi.com', 'ntp.org', 'srv.nintendo.net', 'stun.playstation.net',
+    ],
+    'domain_regex': [r'(^|\.)stun[0-9]*\.', r'^(ntp|time)[0-9-]*\.'],
+  };
+
   static Map<String, String> testUsers(List<ProxyNode> nodes) =>
       {for (var i = 0; i < nodes.length; i++) nodes[i].tag: 'n$i'};
 
@@ -126,8 +150,8 @@ class ConfigBuilder {
         if (o.includePackages.isNotEmpty) 'include_package': o.includePackages,
         if (o.excludePackages.isNotEmpty) 'exclude_package': o.excludePackages,
         'address': [
-          '172.19.0.1/30',
-          if (o.ipv6) 'fdfe:dcba:9876::1/126',
+          '172.19.${o.tunSeed * 4}.1/30',
+          if (o.ipv6) o.tunSeed == 0 ? 'fdfe:dcba:9876::1/126' : 'fdfe:dcba:9876:${o.tunSeed}::1/126',
         ],
         'mtu': 9000,
         'auto_route': true,
@@ -164,6 +188,14 @@ class ConfigBuilder {
     final nodeDomains = ConfigBuilder.nodeDomains(o.nodes);
     const direct = ['dns-direct-ali', 'dns-direct-pub', 'dns-direct'];
     const remote = ['dns-remote', 'dns-remote-google'];
+    final fake = o.fakeIp && o.tun;
+    // 只对浏览器 / 软件发来的查询生效；内核自己解析时会跳过 fakeip，继续往下匹配真实 DNS
+    List<Map<String, dynamic>> fakeRules(Map<String, dynamic> match) => [
+          // HTTPS 记录里带真实地址提示，会绕过假地址，回“没有”
+          {...match, 'query_type': ['HTTPS', 'SVCB'], 'action': 'predefined', 'rcode': 'NOERROR'},
+          // TTL 设为 1 秒：断开后系统不会一直记着假地址
+          {...match, 'query_type': ['A', 'AAAA'], 'action': 'route', 'server': 'dns-fake', 'rewrite_ttl': 1},
+        ];
 
     return {
       'log': {'level': o.logLevel, 'timestamp': true},
@@ -187,6 +219,8 @@ class ConfigBuilder {
           },
           {'type': 'https', 'tag': 'dns-node-cf', 'server': '1.1.1.1'},
           {'type': 'https', 'tag': 'dns-node-google', 'server': '8.8.8.8'},
+          if (fake)
+            {'type': 'fakeip', 'tag': 'dns-fake', 'inet4_range': '198.18.0.0/15', 'inet6_range': 'fc00::/18'},
           // 系统 DNS：有些网络只放行内网 DNS。TUN 模式下它会被自己劫持，不能用
           if (!o.tun) {'type': 'local', 'tag': 'dns-system'},
         ],
@@ -203,8 +237,13 @@ class ConfigBuilder {
           // 关闭 IPv6 时不返回网站的 IPv6 地址。节点域名在上面已处理，只有 IPv6 地址的节点不受影响
           if (!o.ipv6) {'query_type': ['AAAA'], 'action': 'predefined', 'rcode': 'NOERROR'},
           ..._race('mode-direct', {'clash_mode': 'Direct'}, direct),
+          if (fake) ...[
+            ..._race('real-ip', realIpDomains, direct),
+            ...fakeRules({'clash_mode': 'Global'}),
+          ],
           ..._race('mode-global', {'clash_mode': 'Global'}, remote),
           ..._race('cn', {'rule_set': ['geosite-cn']}, direct),
+          if (fake) ...fakeRules({'clash_mode': 'Rule'}),
           ..._race('notcn', {'rule_set': ['geosite-geolocation-notcn']}, remote),
           // 不在任何名单里的域名（智能分流模式）：仍用防污染的远程 DNS，但告诉它"用户在中国"，
           // 国内网站会返回国内的服务器 IP，随后被 geoip-cn 判定为直连，不再绕道国外。
@@ -289,7 +328,8 @@ class ConfigBuilder {
             : {
                 'enabled': true,
                 'path': '${o.workDir}/cache.db',
-                'store_fakeip': false,
+                // 重连后仍认得之前发出去的假地址，正在用的软件不会断
+                'store_fakeip': fake,
               },
         'clash_api': {
           'external_controller': '127.0.0.1:${o.clashPort}',

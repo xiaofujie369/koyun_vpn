@@ -281,7 +281,11 @@ class _NodeTile extends StatelessWidget {
               SizedBox(
                 width: 24,
                 child: Center(
-                  child: code != null ? CountryFlag(code, width: 22) : Text(flag, style: const TextStyle(fontSize: 18)),
+                  child: code != null
+                      ? CountryFlag(code, width: 22)
+                      : flag == '⚡'
+                          ? Icon(Icons.bolt_rounded, size: 22, color: KColors.accent)
+                          : Text(flag, style: const TextStyle(fontSize: 18)),
                 ),
               ),
               const SizedBox(width: 10),

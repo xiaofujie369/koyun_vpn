@@ -22,7 +22,7 @@ class DeviceController extends Controller
         if ($request->query('state') === 'test') $q->where('is_test', true);
         $devices = $q->orderByDesc('last_seen_at')->paginate(30)->withQueryString();
         $platforms = Device::distinct()->orderBy('platform')->pluck('platform');
-        $versions = Device::distinct()->orderByDesc('app_version')->pluck('app_version');
+        $versions = Device::versions();
         return view('admin.devices', compact('devices', 'platforms', 'versions'));
     }
 

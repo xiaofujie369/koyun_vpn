@@ -33,7 +33,7 @@ class EventController extends Controller
             'types' => $product === 'launcher' ? ClientEvent::LAUNCHER_TYPES
                 : ($product === 'all' ? ClientEvent::TYPES + ClientEvent::LAUNCHER_TYPES : ClientEvent::TYPES),
             'platforms' => \App\Models\Device::distinct()->orderBy('platform')->pluck('platform'),
-            'versions' => \App\Models\Device::distinct()->orderByDesc('app_version')->pluck('app_version'),
+            'versions' => \App\Models\Device::versions(),
         ]);
     }
 }

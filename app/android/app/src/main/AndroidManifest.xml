@@ -37,6 +37,7 @@
         </activity>
         <service
             android:name=".vpn.KoyunVpnService"
+            android:process=":vpn"
             android:exported="false"
             android:foregroundServiceType="systemExempted"
             android:permission="android.permission.BIND_VPN_SERVICE">
@@ -47,6 +48,7 @@
         </service>
         <service
             android:name=".vpn.KoyunTileService"
+            android:process=":vpn"
             android:exported="true"
             android:icon="@drawable/ic_tile"
             android:label="Koyun"
@@ -56,6 +58,12 @@
             </intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
+        <!-- 界面进程和 VPN 进程之间的桥（见 VpnBridge.kt），只有本 App 能访问 -->
+        <provider
+            android:name=".vpn.VpnBridgeProvider"
+            android:authorities="${applicationId}.vpnbridge"
+            android:exported="false"
+            android:process=":vpn" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

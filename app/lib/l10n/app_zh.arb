@@ -2,17 +2,9 @@
  "@@locale": "zh",
  "appTagline": "安全 · 稳定 · 极速",
  "welcomeBack": "欢迎回来",
- "loginSubtitle": "请输入您的账号以访问您的私人网络",
+ "loginSubtitle": "输入邮箱即可登录，未注册会自动创建账号",
  "emailHint": "请输入邮箱地址",
- "emailUserHint": "请输入邮箱用户名",
- "passwordHint": "请输入密码",
- "passwordMin8": "请输入密码（至少 8 位）",
- "passwordAgain": "请再次输入密码",
- "newPasswordHint": "请输入新密码（至少 8 位）",
- "forgotPassword": "忘记密码？",
- "loginButton": "立即登录",
- "newUser": "新用户？",
- "createAccount": "创建新账户",
+ "loginButton": "登录 / 注册",
  "importSubscription": "导入文件或订阅链接",
  "invalidEmail": "邮箱格式不正确",
  "loginFailed": "登录失败",
@@ -24,27 +16,9 @@
  "linkCopied": "链接已复制",
  "copied": "已复制",
  "copyLink": "复制",
- "openBrowser": "用浏览器打开",
- "registerFailed": "注册失败",
- "webRegisterHint": "请使用浏览器打开以下网址进行网页注册，注册完成后回到 App 登录即可：",
- "captchaNeedWeb": "当前注册需要人机验证，请前往网页注册。",
- "registerTitle": "开启自由之旅",
- "registerSubtitle": "加入我们的全球隐私网络",
- "emailSuffixNotAllowed": "不支持该邮箱后缀，请从右侧下拉选择",
- "gmailAliasNotAllowed": "Gmail 邮箱不支持包含「.」或「+」的别名",
- "passwordTooShort": "密码至少 8 位",
- "passwordMismatch": "两次输入的密码不一致",
- "emailCodeHint": "请输入邮箱验证码",
+ "emailCodeHint": "6 位邮箱验证码",
  "sendCode": "获取验证码",
- "codeSent": "验证码已发送，请查收邮箱（含垃圾箱）",
  "inviteCodeOptional": "如有邀请码请输入（可选）",
- "inviteCodeRequired": "请输入邀请码（必填）",
- "inviteRequired": "需要填写邀请码才能注册",
- "registerButton": "创建账户并开始",
- "registerOnWeb": "在网页上注册",
- "backToLogin": "返回登录页面",
- "resetPassword": "重置密码",
- "passwordResetDone": "密码已重置，请重新登录",
  "importDesc": "账号无法登录或订阅被屏蔽时：导入转换好的文件或订阅链接，连接后可随时再登录账号。",
  "importHint": "或粘贴订阅链接、节点链接、转换网站复制的内容",
  "pasteFromClipboard": "从剪贴板粘贴",
@@ -323,6 +297,35 @@
  "perAppShowSystem": "显示系统应用",
  "perAppSelected": "已选 {n} 个",
  "perAppSave": "保存",
- "@perAppSelected": {"placeholders": {"n": {"type": "int"}}},
- "appearance": "外观"
+ "@perAppSelected": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "appearance": "外观",
+ "resendCode": "重新发送",
+ "codeInvalid": "请输入完整的 6 位验证码",
+ "codeSentTip": "验证码已发送，请查看邮箱（包括垃圾箱）。10 分钟内有效",
+ "haveInvite": "有邀请码？点此填写",
+ "loginCodeOnly": "为保障账户安全，仅支持邮箱验证码免密登录",
+ "registerDone": "注册成功，欢迎使用 Koyun",
+ "fakeIp": "增强模式（Fake-IP）",
+ "fakeIpDesc": "国外网站打开更快、分流更准。TUN 模式下生效；个别游戏或软件异常时请关闭",
+ "rescueNode": "换到能用的节点",
+ "rescueNone": "没有找到能用的节点，请检查网络或刷新订阅",
+ "rescueDone": "已换到 {n}",
+ "updateBadSign": "安装包签名校验未通过，已停止安装。请到官网下载最新版",
+ "@rescueDone": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "nodeDown": "节点不通",
+ "settingsGeneral": "常规",
+ "settingsNetwork": "连接与代理",
+ "settingsAbout": "反馈与更新"
 }
