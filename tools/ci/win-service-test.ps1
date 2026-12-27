@@ -119,6 +119,29 @@ Check ($ok.StatusCode -eq 200) "新令牌可用"
 $code = Run-Setup $Setup @()
 Check ($code -eq 0 -and (Get-Service KoyunService).Status -eq 'Running') "覆盖安装后服务仍在运行"
 
+# 7b. Koyun 开着时直接运行安装包（用户实测 1.1.10 会弹“跳过 / 重试”）。
+#     这里故意不加 /SUPPRESSMSGBOXES：真弹出文件占用提示时安装会卡住，超时就算失败
+$ie = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+Start-Process "$new\Koyun.exe"
+Start-Sleep 12
+$oldPid = (Get-Process Koyun -ErrorAction SilentlyContinue | Select-Object -First 1).Id
+Check ($null -ne $oldPid) "安装前 Koyun 正在运行（进程 $oldPid）"
+Set-ItemProperty $ie ProxyServer '127.0.0.1:17890'; Set-ItemProperty $ie ProxyEnable 1
+$p = Start-Process $Setup -ArgumentList '/VERYSILENT', '/NORESTART', '/LOG=setup-running.log' -PassThru
+$done = $p.WaitForExit(180000)
+Check ($done -and $p.ExitCode -eq 0) "Koyun 开着也能直接安装，没有弹出文件占用提示（退出码 $($p.ExitCode)）"
+if (-not $done) { $p.Kill() }
+Check ($null -eq (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) "旧的 Koyun 已自动关闭"
+Check ((Get-ItemProperty $ie).ProxyEnable -eq 0) "Koyun 留下的系统代理已关闭"
+Select-String -Path setup-running.log -Pattern 'in use|being used|RestartManager found' | Select-Object -First 5 | ForEach-Object { Write-Host $_.Line }
+Start-Sleep 3
+Get-Process Koyun -ErrorAction SilentlyContinue | Stop-Process -Force
+# 别的软件的代理不能动
+Set-ItemProperty $ie ProxyServer '127.0.0.1:7897'; Set-ItemProperty $ie ProxyEnable 1
+$code = Run-Setup $Setup @()
+Check ((Get-ItemProperty $ie).ProxyEnable -eq 1) "其它软件的系统代理没有被改动"
+Set-ItemProperty $ie ProxyEnable 0
+
 # 8. 卸载
 $u = Start-Process "$new\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
 $u.WaitForExit(300000) | Out-Null

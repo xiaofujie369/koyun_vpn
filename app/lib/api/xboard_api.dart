@@ -100,6 +100,7 @@ class XboardApi {
     bool auth = true,
   }) async {
     ApiError? lastNetworkError;
+    final reasons = <String>[]; // 每个域名失败的原因（不含域名），显示给客户方便反馈
     for (final host in _hostOrder) {
       final headers = <String, dynamic>{
         'Referer': '$host/',
@@ -116,7 +117,8 @@ class XboardApi {
           options: Options(method: method, headers: headers),
         );
       } on DioException catch (e) {
-        lastNetworkError = ApiError(ApiErrorKind.network, _describeDioError(e));
+        reasons.add(_describeDioError(e));
+        lastNetworkError = ApiError(ApiErrorKind.network, reasons.join(' / '));
         continue; // 换下一个域名
       } catch (e) {
         lastNetworkError = ApiError(ApiErrorKind.network, e.toString());
@@ -127,8 +129,8 @@ class XboardApi {
       final data = res.data;
       // 被 CDN 拦截、返回 HTML 错误页等情况，当作该域名不可用
       if (data is! Map && (code >= 500 || code == 0 || code == 403)) {
-        lastNetworkError =
-            ApiError(ApiErrorKind.network, 'HTTP $code', statusCode: code);
+        reasons.add('HTTP $code');
+        lastNetworkError = ApiError(ApiErrorKind.network, reasons.join(' / '), statusCode: code);
         continue;
       }
       if (host != _storage.preferredApiHost) {

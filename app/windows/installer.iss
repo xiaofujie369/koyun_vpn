@@ -129,6 +129,34 @@ begin
   end;
 end;
 
+{ Koyun 点关闭只是缩到托盘，安装程序自带的“自动关闭程序”关不掉它，会弹出“跳过 / 重试 / 取消”。
+  所以在检查文件占用之前主动结束 App、后台服务和内核。
+  App 被强制结束时来不及还原系统代理：代理仍指向 Koyun 的本机端口（17890 起）就关掉，避免装完上不了网 }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I, Code: Integer;
+  Svc, Ps: String;
+begin
+  Result := '';
+  RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Koyun.exe');
+  Svc := ExpandConstant('{app}\koyun-service.exe');
+  if FileExists(Svc) then
+    RunHidden(Svc, 'uninstall');
+  RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /IM sing-box.exe');
+  { 系统代理是当前用户的设置，要以安装前的用户身份改 }
+  Ps := '-NoProfile -ExecutionPolicy Bypass -Command "$k=''HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'';' +
+    '$p=Get-ItemProperty $k; if ($p.ProxyEnable -eq 1 -and $p.ProxyServer -match ''127\.0\.0\.1:178[0-9][0-9]'') { Set-ItemProperty $k ProxyEnable 0 }"';
+  ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Ps, '', SW_HIDE, ewWaitUntilTerminated, Code);
+  { 进程退出后文件句柄要过一会儿才释放 }
+  for I := 1 to 20 do
+  begin
+    if RunHidden(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq Koyun.exe" | find /I "Koyun.exe"') <> 0 then
+      Break;
+    Sleep(250);
+  end;
+  Sleep(500);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then

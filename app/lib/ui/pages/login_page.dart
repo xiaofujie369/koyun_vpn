@@ -120,7 +120,7 @@ class _LoginPageState extends State<LoginPage> {
     if (widget.keepConnection) {
       toast(context, e.isNetwork ? t.loginNoRoute : e.message);
     } else if (e.isNetwork) {
-      await _offerImport(t.networkErrorTitle, t.networkErrorBody);
+      await _offerImport(t.networkErrorTitle, '${t.networkErrorBody}\n\n(${e.message})');
     } else if (_failCount >= 3) {
       await _offerImport(t.loginFailed, '${e.message}\n\n${t.loginFailedImportHint}');
     } else {
