@@ -113,7 +113,7 @@ class KoyunVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                worker.execute { stopVpn() }
+                worker.execute { stopVpn(startId) }
                 return START_NOT_STICKY
             }
             else -> {
@@ -121,14 +121,18 @@ class KoyunVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 showNotification()
                 setWanted(this, true)
                 VpnState.set("starting")
-                worker.execute { startVpn() }
+                worker.execute { startVpn(startId) }
             }
         }
         return START_STICKY
     }
 
-    private fun startVpn() {
+    /** [startId]：只有它还是最新一次请求时 stopSelf 才生效，断开后马上重连不会被旧的断开操作关掉 */
+    private fun startVpn(startId: Int? = null) {
         try {
+            // 排在前面的断开操作可能刚去掉通知、清掉“想保持连接”的标记，这里重新设一次
+            showNotification()
+            setWanted(this, true)
             val config = configFile(this).takeIf { it.exists() }?.readText()
                 ?: error("no config, open the app and connect once")
             setupLibbox(this)
@@ -149,16 +153,16 @@ class KoyunVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             cleanup()
             VpnState.set("stopped", e.message ?: e.toString())
             stopForegroundCompat()
-            stopSelf()
+            if (startId != null) stopSelf(startId) else stopSelf()
         }
     }
 
-    private fun stopVpn() {
+    private fun stopVpn(startId: Int? = null) {
         setWanted(this, false)
         cleanup()
         VpnState.set("stopped")
         stopForegroundCompat()
-        stopSelf()
+        if (startId != null) stopSelf(startId) else stopSelf()
     }
 
     private fun cleanup() {
@@ -180,6 +184,7 @@ class KoyunVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             cleanup()
             VpnState.set("stopped")
         }
+        worker.shutdown()
         super.onDestroy()
     }
 

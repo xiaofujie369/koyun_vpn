@@ -76,6 +76,21 @@ void main() {
     });
   });
 
+  testWidgets('安卓：连续快速断开、马上重连 5 次，最后保持连接', (tester) async {
+    await tester.runAsync(() async {
+      if (!core.running) await core.connect();
+      for (var i = 0; i < 5; i++) {
+        await core.disconnect();
+        expect(core.status, CoreStatus.stopped);
+        await core.connect();
+        expect(core.status, CoreStatus.running, reason: '第 ${i + 1} 次：${core.lastError}');
+      }
+      await Future.delayed(const Duration(seconds: 5));
+      expect(core.status, CoreStatus.running, reason: '旧的断开操作不能关掉新连接');
+      expect(await core.backend.isRunning(), isTrue);
+    });
+  });
+
   testWidgets('安卓：分应用代理写进 VPN 配置（不代理所选 / 只代理所选会带上 Koyun 自己）', (tester) async {
     await tester.runAsync(() async {
       // KoyunVpnService 保存的配置在 App 的 files 目录（getApplicationSupportDirectory 就是它）

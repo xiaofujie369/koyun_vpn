@@ -162,7 +162,7 @@ class Updater extends ChangeNotifier {
 
   /// 版本比较：1.0.10 > 1.0.9
   static bool isNewer(String a, String b) {
-    List<int> p(String v) => v.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    List<int> p(String v) => v.split(RegExp(r'[+-]')).first.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     final x = p(a), y = p(b);
     for (var i = 0; i < 3; i++) {
       final m = i < x.length ? x[i] : 0, n = i < y.length ? y[i] : 0;

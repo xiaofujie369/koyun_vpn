@@ -403,14 +403,18 @@ class CoreService extends ChangeNotifier {
 
   /// 安卓的 VPN 服务是异步停止的，“已停止”的通知会晚一点到。必须等它到了再结束这次连接，
   /// 否则用户马上点下一次连接时，这个迟到的通知会被当成“新内核刚启动就退出”，正常节点也显示连接失败
-  Future<void> _waitMobileStopped() async {
+  /// 返回是否真的停了
+  Future<bool> _waitMobileStopped() async {
     final b = backend;
-    if (b is! MobileBackend) return;
-    for (var i = 0; i < 40 && b.lastStatus != 'stopped'; i++) {
+    if (b is! MobileBackend) return true;
+    for (var i = 0; i < 80 && b.lastStatus != 'stopped'; i++) {
       await Future.delayed(const Duration(milliseconds: 100));
     }
     // 通知经由事件流转发，再让出一次事件循环保证监听器已经处理完
     await Future.delayed(const Duration(milliseconds: 50));
+    if (b.lastStatus == 'stopped') return true;
+    // 没等到通知：直接问 VPN 进程的真实状态
+    return !await b.isRunning().catchError((_) => false);
   }
 
   /// 安卓分应用代理的包名列表。“只代理所选”时把 Koyun 自己也加上（App 登录、刷新订阅要走代理）；
@@ -609,9 +613,11 @@ class CoreService extends ChangeNotifier {
     _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
       try {
         final t = await api.totals();
+        if (_api != api) return; // 等待期间已断开或重连，旧结果不能写进新连接
         upTotal = t.$1;
         downTotal = t.$2;
         final now = await api.now('auto');
+        if (_api != api) return;
         if (now != null && now.isNotEmpty) autoNow = now; // 内核还没选出来时是空的
         notifyListeners();
       } catch (_) {}
@@ -684,7 +690,7 @@ class CoreService extends ChangeNotifier {
     if (running && connectedAt != null) {
       Reporter.instance.event('disconnect', {
         ..._connInfo(),
-        'duration_s': DateTime.now().difference(connectedAt!).inSeconds,
+        'duration_s': max(0, DateTime.now().difference(connectedAt!).inSeconds), // 改过系统时间时可能为负,
         'up_bytes': upTotal,
         'down_bytes': downTotal,
       });
@@ -694,9 +700,17 @@ class CoreService extends ChangeNotifier {
     await _stopWatchers();
     try {
       await backend.stop();
-    } catch (_) {}
+    } catch (e) {
+      backend.addLog('[断开] 停止内核出错：$e');
+    }
     // 安卓：等“已停止”通知到了再算断开完成（状态还是 stopping，监听器会忽略它），避免断开后马上重连被误判
-    await _waitMobileStopped();
+    if (!await _waitMobileStopped()) {
+      // VPN 其实还在运行：不能显示“未连接”，恢复成已连接让用户再点一次
+      backend.addLog('[断开] VPN 没有停下来，仍在运行');
+      status = CoreStatus.running;
+      _afterStart();
+      return;
+    }
     _onStopped();
     notifyListeners();
   }

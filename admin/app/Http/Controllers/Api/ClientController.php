@@ -8,6 +8,7 @@ use App\Models\Device;
 use App\Models\Feedback;
 use App\Models\Setting;
 use App\Services\ConnState;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +42,12 @@ class ClientController extends Controller
         if ($dev) {
             $dev->update($attrs);
         } else {
-            Device::create($attrs + ['id' => $d['id'], 'first_ip' => $ip, 'first_seen_at' => $now]);
+            try {
+                Device::create($attrs + ['id' => $d['id'], 'first_ip' => $ip, 'first_seen_at' => $now]);
+            } catch (UniqueConstraintViolationException) {
+                // 新设备的两个请求同时到：另一个已经建好了
+                Device::whereKey($d['id'])->first()?->update($attrs);
+            }
         }
         return $d['id'];
     }
